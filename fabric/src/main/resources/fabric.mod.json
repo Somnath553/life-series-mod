@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "life_series_mod",
+  "version": "${version}",
+  "name": "Life Series Mod",
+  "description": "Adds configurable Life Series power-ups (Crystal Throw, Health Vision, Sword Throw, Axe Throw, Invisibility) with a sleek HUD icon, commands, and an in-game config GUI (H).",
+  "authors": [
+    "somnathgiri"
+  ],
+  "license": "All Rights Reserved",
+  "icon": "assets/life_series_mod/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.somnathgiri.lifeseriesmod.LifeSeriesModFabric"
+    ],
+    "client": [
+      "com.somnathgiri.lifeseriesmod.client.LifeSeriesModFabricClient"
+    ]
+  },
+  "mixins": [
+    "life_series_mod.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.15.0",
+    "minecraft": "~1.20.1",
+    "java": ">=17",
+    "fabric-api": "*"
+  }
+}
