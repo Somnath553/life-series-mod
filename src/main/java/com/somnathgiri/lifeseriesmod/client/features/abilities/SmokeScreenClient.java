@@ -9,10 +9,10 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 //? if <= 1.21
 //import com.mojang.blaze3d.systems.RenderSystem;
@@ -34,7 +34,13 @@ public class SmokeScreenClient {
 	private static Set<UUID> affectedPlayers = Set.of();
 
 	public static void onMuffledPayload(List<String> payload) {
-		affectedPlayers = payload.stream().map(UUID::fromString).collect(Collectors.toSet());
+		if (payload.isEmpty()) {
+			affectedPlayers = Set.of();
+		} else {
+			Set<UUID> parsed = new HashSet<>(payload.size() * 2);
+			for (String s : payload) parsed.add(UUID.fromString(s));
+			affectedPlayers = parsed;
+		}
 		LocalPlayer player = Minecraft.getInstance().player;
 		boolean affected = player != null && isAffected(player);
 		MuffledEffect.setEnabled(affected);

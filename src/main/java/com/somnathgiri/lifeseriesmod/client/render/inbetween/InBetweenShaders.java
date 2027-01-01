@@ -821,7 +821,7 @@ public class InBetweenShaders {
 	}
 
 	//? if > 26.3 {
-	private record OwnedTexture(TextureResources resources, NativeImage pixels) {}
+	private record OwnedTexture(TextureResources resources, @Nullable NativeImage pixels) {}
 	private static final Map<Identifier, OwnedTexture> ownedTextures = new HashMap<>();
 	//?}
 
@@ -837,6 +837,10 @@ public class InBetweenShaders {
 	}
 
 	public static void registerLinearTexture(Identifier id, String label, NativeImage image) {
+		registerLinearTexture(id, label, image, false);
+	}
+
+	public static void registerLinearTexture(Identifier id, String label, NativeImage image, boolean keepPixels) {
 		//? if <= 26.3 {
 		/*Minecraft.getInstance().getTextureManager().register(id, new LinearTexture(label, image));
 		*///?} else {
@@ -848,18 +852,21 @@ public class InBetweenShaders {
 			throw e;
 		}
 		releaseTexture(id);
-		ownedTextures.put(id, new OwnedTexture(resources, image));
+		NativeImage retained = keepPixels ? image : null;
+		if (!keepPixels) image.close();
+		ownedTextures.put(id, new OwnedTexture(resources, retained));
 		Minecraft.getInstance().getTextureManager().registerProvider(id, new ExternalTextureProvider(resources));
 		//?}
 	}
 
 	public static void releaseTexture(Identifier id) {
+		glowTypes.remove(id);
 		Minecraft.getInstance().getTextureManager().release(id);
 		//? if > 26.3 {
 		OwnedTexture owned = ownedTextures.remove(id);
 		if (owned != null) {
 			owned.resources().close();
-			owned.pixels().close();
+			if (owned.pixels() != null) owned.pixels().close();
 		}
 		//?}
 	}

@@ -47,6 +47,6 @@ public class SnailProtectClient {
 	}
 
 	public static void reset() {
-		shoulderSnails = new HashMap<>();
+		shoulderSnails = Map.of();
 	}
 }

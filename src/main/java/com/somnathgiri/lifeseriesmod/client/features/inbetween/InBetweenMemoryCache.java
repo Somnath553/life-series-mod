@@ -14,9 +14,10 @@ import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
+import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -263,6 +264,18 @@ public class InBetweenMemoryCache {
 	}
 
 	@Nullable
+	public static InputStream openFileStream(String hash) {
+		if (!availableFiles.contains(hash)) return null;
+		try {
+			return new BufferedInputStream(Files.newInputStream(CACHE_FOLDER.resolve(hash)), 8192);
+		} catch (IOException e) {
+			LifeSeries.LOGGER.error("[In-Between] Failed to read memory file {}, re-trying download.", hash, e);
+			onFileMissing(hash);
+			return null;
+		}
+	}
+
+	@Nullable
 	public static byte[] readFile(String hash) {
 		if (!availableFiles.contains(hash)) return null;
 		try {
@@ -277,10 +290,12 @@ public class InBetweenMemoryCache {
 	private static void loadAndRegisterImage(String hash) {
 		if (images.containsKey(hash) || failedImages.contains(hash) || !loadingImages.add(hash)) return;
 		CompletableFuture.supplyAsync(() -> {
-			byte[] data = readFile(hash);
-			if (data == null) return null;
-			try {
-				NativeImage image = InBetweenMemoryManager.isJpegFile(data) ? readJpeg(data) : NativeImage.read(new ByteArrayInputStream(data));
+			try (InputStream raw = openFileStream(hash)) {
+				if (raw == null) return null;
+				raw.mark(16);
+				byte[] magic = raw.readNBytes(4);
+				raw.reset();
+				NativeImage image = InBetweenMemoryManager.isJpegFile(magic) ? readJpeg(raw) : NativeImage.read(raw);
 				if (image.getWidth() > InBetweenMemoryManager.MAX_IMAGE_DIMENSION || image.getHeight() > InBetweenMemoryManager.MAX_IMAGE_DIMENSION) {
 					LifeSeries.LOGGER.error("[In-Between] Image {} is {}x{}, maximum supported is {}x{}.", hash, image.getWidth(), image.getHeight(), InBetweenMemoryManager.MAX_IMAGE_DIMENSION, InBetweenMemoryManager.MAX_IMAGE_DIMENSION);
 					image.close();
@@ -305,7 +320,7 @@ public class InBetweenMemoryCache {
 			int height = image.getHeight();
 			Identifier id = IdentifierHelper.lifeseries("dynamic/in_between_memory/" + hash);
 			try {
-				InBetweenShaders.registerLinearTexture(id, "In-Between memory " + hash, image);
+				InBetweenShaders.registerLinearTexture(id, "In-Between memory " + hash, image, true);
 				images.put(hash, new LoadedImage(id, width, height));
 			} catch (Exception e) {
 				LifeSeries.LOGGER.error("[In-Between] Failed to create texture of image {}", hash, e);
@@ -315,8 +330,8 @@ public class InBetweenMemoryCache {
 	}
 
 	// NativeImage only reads PNGs
-	private static NativeImage readJpeg(byte[] data) throws IOException {
-		try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(data))) {
+	private static NativeImage readJpeg(InputStream data) throws IOException {
+		try (ImageInputStream input = ImageIO.createImageInputStream(data)) {
 			Iterator<ImageReader> readers = ImageIO.getImageReaders(input);
 			if (!readers.hasNext()) throw new IOException("No JPEG reader available");
 			ImageReader reader = readers.next();
@@ -329,12 +344,16 @@ public class InBetweenMemoryCache {
 				}
 				BufferedImage decoded = reader.read(0);
 				NativeImage image = new NativeImage(width, height, false);
-				int[] row = new int[width];
-				for (int y = 0; y < height; y++) {
-					decoded.getRGB(0, y, width, 1, row, 0, width);
-					for (int x = 0; x < width; x++) InBetweenShaders.setPixel(image, x, y, row[x] | 0xFF000000);
+				try {
+					int[] row = new int[width];
+					for (int y = 0; y < height; y++) {
+						decoded.getRGB(0, y, width, 1, row, 0, width);
+						for (int x = 0; x < width; x++) InBetweenShaders.setPixel(image, x, y, row[x] | 0xFF000000);
+					}
+					return image;
+				} finally {
+					decoded.flush();
 				}
-				return image;
 			} finally {
 				reader.dispose();
 			}
@@ -345,7 +364,7 @@ public class InBetweenMemoryCache {
 		Path file = CACHE_FOLDER.resolve(hash);
 		try {
 			if (!Files.isRegularFile(file) || Files.size(file) != size) return false;
-			if (!InBetweenMemoryManager.sha256(Files.readAllBytes(file)).equals(hash)) {
+			if (!InBetweenMemoryManager.sha256(file).equals(hash)) {
 				Files.deleteIfExists(file);
 				return false;
 			}

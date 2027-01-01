@@ -9,6 +9,7 @@ import java.nio.ByteOrder;
 //Empty stream - when a memory sound cannot be read/decoded
 public class SilentAudioStream implements AudioStream {
 	private static final AudioFormat FORMAT = new AudioFormat(44100, 16, 1, true, false);
+	private static final ByteBuffer EMPTY = ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder()).asReadOnlyBuffer();
 
 	@Override
 	public AudioFormat getFormat() {
@@ -17,7 +18,7 @@ public class SilentAudioStream implements AudioStream {
 
 	@Override
 	public ByteBuffer read(int size) {
-		return ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder());
+		return EMPTY;
 	}
 
 	@Override

@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-import java.io.ByteArrayInputStream;
+import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.concurrent.CompletableFuture;
@@ -36,18 +36,21 @@ public class SoundBufferLibraryMixin {
 		String hash = InBetweenMemorySound.getHash(location);
 		if (hash == null) return;
 		cir.setReturnValue(CompletableFuture.supplyAsync(() -> {
-			byte[] data = InBetweenMemoryCache.readFile(hash);
+			InputStream data = InBetweenMemoryCache.openFileStream(hash);
 			if (data == null) {
 				LifeSeries.LOGGER.warn("[In-Between] Memory sound {} is not downloaded.", hash);
 				return new SilentAudioStream();
 			}
 			try {
 				//? if <= 1.20.3 {
-				/*return new EchoAudioStream(new OggAudioStream(new ByteArrayInputStream(data)));
+				/*return new EchoAudioStream(new OggAudioStream(data));
 				*///?} else {
-				return new EchoAudioStream(new JOrbisAudioStream(new ByteArrayInputStream(data)));
+				return new EchoAudioStream(new JOrbisAudioStream(data));
 				//?}
 			} catch (Exception e) {
+				try {
+					data.close();
+				} catch (IOException ignored) {}
 				LifeSeries.LOGGER.error("[In-Between] Memory sound {} could not be decoded, it must be an OGG Vorbis file.", hash, e);
 				return new SilentAudioStream();
 			}
@@ -58,8 +61,6 @@ public class SoundBufferLibraryMixin {
 	private InputStream loadIntoMemory(ResourceProvider instance, Identifier location, Operation<InputStream> original) throws IOException {
 		InputStream stream = original.call(instance, location);
 		if (!location.getNamespace().equals(LifeSeries.MOD_ID)) return stream;
-		try (stream) {
-			return new ByteArrayInputStream(stream.readAllBytes());
-		}
+		return stream instanceof BufferedInputStream ? stream : new BufferedInputStream(stream, 8192);
 	}
 }

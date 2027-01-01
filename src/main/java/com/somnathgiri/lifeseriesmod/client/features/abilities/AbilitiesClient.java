@@ -58,16 +58,16 @@ public class AbilitiesClient {
 				newAbilities.add(new ActiveAbility(Abilities.valueOf(split[0]), Integer.parseInt(split[1]), Integer.parseInt(split[2]), split[3]));
 			}catch(Exception ignored) {}
 		}
-		List<ActiveAbility> sortedAbilities = new ArrayList<>();
-		for (Ability.AbilityType type : Ability.AbilityType.values()) {
-			sortedAbilities.addAll(getSortedAbilitiesForType(newAbilities, type));
-		}
-		activeAbilities = sortedAbilities;
+		newAbilities.sort(Comparator.<ActiveAbility>comparingInt(o -> o.ability().abilityType().ordinal())
+				.thenComparing(o -> o.ability().title()));
+		activeAbilities = newAbilities;
 	}
 
 	public static List<ActiveAbility> getSortedAbilitiesForType(List<ActiveAbility> input, Ability.AbilityType type) {
-		List<ActiveAbility> result = new ArrayList<>(input);
-		result.removeIf(activeAbility -> activeAbility.ability().abilityType() != type);
+		List<ActiveAbility> result = new ArrayList<>();
+		for (ActiveAbility activeAbility : input) {
+			if (activeAbility.ability().abilityType() == type) result.add(activeAbility);
+		}
 		result.sort(Comparator.comparing(o -> o.ability().title()));
 		return result;
 	}

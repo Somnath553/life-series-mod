@@ -288,20 +288,20 @@ public class InBetweenEffectsClient {
 			InBetweenShaders.registerLinearTexture(coreId, "In-Between particle core", createCore(image, width, height));
 
 			int size = (int) Math.round((1 + 2 * GLOW_MARGIN) * GLOW_TEXELS_PER_SPRITE);
-			double[] glow = createGlow(image, width, height, size);
-			double peak = 0;
-			for (double value : glow) peak = Math.max(peak, value);
-			int brigthness = (int) Math.round(Math.min(1, peak) * 255);
+			float[] glow = createGlow(image, width, height, size);
+			float peak = 0;
+			for (float value : glow) peak = Math.max(peak, value);
+			int brigthness = (int) Math.round(Math.min(1f, peak) * 255);
 			if (brigthness <= 0) return new SpriteGlow(coreId, null, 0);
 
-			double scale = 255 / (brigthness / 255.0);
+			float scale = 255f / (brigthness / 255.0f);
 			NativeImage texture = new NativeImage(size, size, false);
 			for (int ty = 0; ty < size; ty++) {
 				for (int tx = 0; tx < size; tx++) {
 					int i = (ty * size + tx) * 3;
-					int red = (int) Math.round(Math.min(255, glow[i] * scale));
-					int green = (int) Math.round(Math.min(255, glow[i + 1] * scale));
-					int blue = (int) Math.round(Math.min(255, glow[i + 2] * scale));
+					int red = Math.round(Math.min(255f, glow[i] * scale));
+					int green = Math.round(Math.min(255f, glow[i + 1] * scale));
+					int blue = Math.round(Math.min(255f, glow[i + 2] * scale));
 					InBetweenShaders.setPixel(texture, tx, ty, (red << 16) | (green << 8) | blue);
 				}
 			}
@@ -312,21 +312,21 @@ public class InBetweenEffectsClient {
 	}
 
 	private static NativeImage createCore(NativeImage image, int width, int height) {
-		double[] energy = new double[width * height * 3];
+		float[] energy = new float[width * height * 3];
 		boolean[] lit = new boolean[width * height];
 		for (int py = 0; py < height; py++) {
 			for (int px = 0; px < width; px++) {
 				int argb = InBetweenShaders.getPixel(image, px, py);
-				double alpha = ((argb >>> 24) & 0xFF) / 255.0;
+				float alpha = ((argb >>> 24) & 0xFF) / 255.0f;
 				int i = py * width + px;
 				lit[i] = alpha > 0;
 				for (int c = 0; c < 3; c++) {
-					energy[i * 3 + c] = alpha * Math.pow(((argb >> (16 - 8 * c)) & 0xFF) / 255.0, CORE_POWER);
+					energy[i * 3 + c] = (float) (alpha * Math.pow(((argb >> (16 - 8 * c)) & 0xFF) / 255.0, CORE_POWER));
 				}
 			}
 		}
-		double[][] bleedX = bleedTable(width);
-		double[][] bleedY = bleedTable(height);
+		float[][] bleedX = bleedTable(width);
+		float[][] bleedY = bleedTable(height);
 		NativeImage core = new NativeImage(width * CORE_TEXELS_PER_PIXEL, height * CORE_TEXELS_PER_PIXEL, true);
 		for (int ty = 0; ty < core.getHeight(); ty++) {
 			for (int tx = 0; tx < core.getWidth(); tx++) {
@@ -334,10 +334,11 @@ public class InBetweenEffectsClient {
 				if (!lit[own]) continue; // Stays transparent
 				int argb = 0xFF000000;
 				for (int c = 0; c < 3; c++) {
-					double bleed = 0;
+					float bleed = 0;
 					for (int py = 0; py < height; py++) {
+						float by = bleedY[ty][py];
 						for (int px = 0; px < width; px++) {
-							bleed += bleedY[ty][py] * bleedX[tx][px] * energy[(py * width + px) * 3 + c];
+							bleed += by * bleedX[tx][px] * energy[(py * width + px) * 3 + c];
 						}
 					}
 					double value = (CORE_OWN_GAIN * energy[own * 3 + c] + CORE_BLEED_GAIN * bleed) / CORE_ENERGY_MAX;
@@ -349,21 +350,21 @@ public class InBetweenEffectsClient {
 		return core;
 	}
 
-	private static double[][] bleedTable(int pixels) {
+	private static float[][] bleedTable(int pixels) {
 		int texels = pixels * CORE_TEXELS_PER_PIXEL;
-		double[][] table = new double[texels][pixels];
+		float[][] table = new float[texels][pixels];
 		double norm = 1 / (CORE_TEXELS_PER_PIXEL * CORE_BLEED_SIGMA * Math.sqrt(2 * Math.PI));
 		for (int t = 0; t < texels; t++) {
 			for (int s = 0; s < texels; s++) {
 				double distance = (t - s) / (double) CORE_TEXELS_PER_PIXEL;
-				table[t][s / CORE_TEXELS_PER_PIXEL] += norm * Math.exp(-distance * distance / (2 * CORE_BLEED_SIGMA * CORE_BLEED_SIGMA));
+				table[t][s / CORE_TEXELS_PER_PIXEL] += (float) (norm * Math.exp(-distance * distance / (2 * CORE_BLEED_SIGMA * CORE_BLEED_SIGMA)));
 			}
 		}
 		return table;
 	}
 
-	private static double[] createGlow(NativeImage image, int width, int height, int size) {
-		double[] source = new double[width * height * 3];
+	private static float[] createGlow(NativeImage image, int width, int height, int size) {
+		float[] source = new float[width * height * 3];
 		double pixelArea = GLOW_REFERENCE_PIXELS / (width * height);
 		for (int py = 0; py < height; py++) {
 			for (int px = 0; px < width; px++) {
@@ -374,30 +375,37 @@ public class InBetweenEffectsClient {
 				double luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 				double weight = ((argb >>> 24) & 0xFF) / 255.0 * Math.pow(luminance,GLOW_BRIGTHNESS_POWER) * pixelArea;
 				int i = (py * width + px) * 3;
-				source[i] = red * weight;
-				source[i + 1] = green * weight;
-				source[i + 2] = blue * weight;
+				source[i] = (float) (red * weight);
+				source[i + 1] = (float) (green * weight);
+				source[i + 2] = (float) (blue * weight);
 			}
 		}
-		double[][] narrowX = gaussianTable(size, width, GLOW_NARROW_SIGMA);
-		double[][] narrowY = gaussianTable(size, height, GLOW_NARROW_SIGMA);
-		double[][] wideX = gaussianTable(size, width, GLOW_WIDE_SIGMA);
-		double[][] wideY = gaussianTable(size, height, GLOW_WIDE_SIGMA);
-		double[] glow = new double[size * size * 3];
+		float[][] narrowX = gaussianTable(size, width, GLOW_NARROW_SIGMA);
+		float[][] narrowY = gaussianTable(size, height, GLOW_NARROW_SIGMA);
+		float[][] wideX = gaussianTable(size, width, GLOW_WIDE_SIGMA);
+		float[][] wideY = gaussianTable(size, height, GLOW_WIDE_SIGMA);
+		float[] glow = new float[size * size * 3];
+		float narrowW = (float) GLOW_NARROW_WEIGHT;
+		float wideW = (float) GLOW_WIDE_WEIGHT;
+		float tintR = (float) GLOW_TINT[0];
+		float tintG = (float) GLOW_TINT[1];
+		float tintB = (float) GLOW_TINT[2];
 		for (int ty = 0; ty < size; ty++) {
 			double edgeY = Math.abs((ty + 0.5) / size * 2 - 1);
 			for (int tx = 0; tx < size; tx++) {
 				double edgeX = Math.abs((tx + 0.5) / size * 2 - 1);
 				double fade = Math.max(0, Math.min(1, (Math.max(edgeX, edgeY) - (1 - GLOW_EDGE_FADE)) / GLOW_EDGE_FADE));
-				double keep = GLOW_GAIN * (1 - fade * fade * (3 - 2 * fade));
+				float keep = (float) (GLOW_GAIN * (1 - fade * fade * (3 - 2 * fade)));
 				int o = (ty * size + tx) * 3;
 				for (int py = 0; py < height; py++) {
+					float ny = narrowY[ty][py];
+					float wy = wideY[ty][py];
 					for (int px = 0; px < width; px++) {
-						double factor = keep * (GLOW_NARROW_WEIGHT*narrowY[ty][py]*narrowX[tx][px] + GLOW_WIDE_WEIGHT*wideY[ty][py]*wideX[tx][px]);
+						float factor = keep * (narrowW * ny * narrowX[tx][px] + wideW * wy * wideX[tx][px]);
 						int i = (py * width + px) * 3;
-						glow[o] += factor * source[i] * GLOW_TINT[0];
-						glow[o + 1] += factor * source[i + 1] * GLOW_TINT[1];
-						glow[o + 2] += factor * source[i + 2] * GLOW_TINT[2];
+						glow[o] += factor * source[i] * tintR;
+						glow[o + 1] += factor * source[i + 1] * tintG;
+						glow[o + 2] += factor * source[i + 2] * tintB;
 					}
 				}
 			}
@@ -405,13 +413,13 @@ public class InBetweenEffectsClient {
 		return glow;
 	}
 
-	private static double[][] gaussianTable(int texels, int pixels, double sigma) {
-		double[][] table = new double[texels][pixels];
+	private static float[][] gaussianTable(int texels, int pixels, double sigma) {
+		float[][] table = new float[texels][pixels];
 		for (int t = 0; t < texels; t++) {
 			double position = -GLOW_MARGIN + (t + 0.5) / GLOW_TEXELS_PER_SPRITE;
 			for (int p = 0; p < pixels; p++) {
 				double distance = position - (p + 0.5) / pixels;
-				table[t][p] = Math.exp(-distance * distance / (2 * sigma * sigma));
+				table[t][p] = (float) Math.exp(-distance * distance / (2 * sigma * sigma));
 			}
 		}
 		return table;

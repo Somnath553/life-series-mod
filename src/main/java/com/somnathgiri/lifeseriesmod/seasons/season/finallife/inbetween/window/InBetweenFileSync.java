@@ -221,7 +221,7 @@ public class InBetweenFileSync {
 		checkCooldown++;
 		if (checkCooldown >= CHECK_INTERVAL) {
 			checkCooldown = 0;
-			for (UUID uuid : new ArrayList<>(players.keySet())) {
+			for (UUID uuid : players.keySet()) {
 				ServerPlayer player = PlayerUtils.getPlayer(uuid);
 				if (player != null) {
 					updatePlayer(player);
@@ -231,10 +231,12 @@ public class InBetweenFileSync {
 
 		if (transfers.isEmpty()) return;
 
-		List<Map.Entry<UUID, Transfer>> order = new ArrayList<>();
-		for (Map.Entry<UUID, Transfer> entry : new ArrayList<>(transfers.entrySet())) {
-			if (PlayerUtils.getPlayer(entry.getKey()) == null) { // Disconneected
-				transfers.remove(entry.getKey());
+		List<Map.Entry<UUID, Transfer>> order = new ArrayList<>(transfers.size());
+		Iterator<Map.Entry<UUID, Transfer>> iterator = transfers.entrySet().iterator();
+		while (iterator.hasNext()) {
+			Map.Entry<UUID, Transfer> entry = iterator.next();
+			if (PlayerUtils.getPlayer(entry.getKey()) == null) { // Disconnected
+				iterator.remove();
 				continue;
 			}
 			order.add(entry);

@@ -217,7 +217,8 @@ abstract class ModPlatformPlugin @Inject constructor() : Plugin<Project> {
 			var contributors = prop("mod.contributors")
 			var authors = prop("mod.authors")
 			var issuesUrl = prop("mod.issues_url")
-			if (issuesUrl == "") issuesUrl = prop("mod.sources_url") + "/issues"
+			val sourcesUrl = prop("mod.sources_url")
+			if (issuesUrl == "" && sourcesUrl != "") issuesUrl = "$sourcesUrl/issues"
 
 			if (isFabric) {
 				contributors = contributors.replace(", ", "\", \"")

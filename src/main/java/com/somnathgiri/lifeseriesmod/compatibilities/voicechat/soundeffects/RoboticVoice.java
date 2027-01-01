@@ -42,15 +42,12 @@ public class RoboticVoice {
         double weightedFreq = 0.0;
         double weightedAmp = 0.0;
         int totalWeight = 0;
-        int weight = 1;
-
-        List<VoiceStats> recentStats = new ArrayList<>(history);
-        for (int i = 0; i < recentStats.size(); i++) {
-            VoiceStats stat = recentStats.get(i);
-            int w = i + 1;
+        int w = 1;
+        for (VoiceStats stat : history) {
             weightedFreq += stat.frequency * w;
             weightedAmp += stat.amplitude * w;
             totalWeight += w;
+            w++;
         }
 
         double avgFreq = weightedFreq / totalWeight;

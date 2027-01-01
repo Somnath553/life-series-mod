@@ -4,7 +4,10 @@ import com.somnathgiri.lifeseriesmod.LifeSeries;
 import net.mat0u5.matlib.utils.resource.ResourceHandler;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.BufferedInputStream;
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
@@ -118,13 +121,19 @@ public class InBetweenMemoryManager {
 				return new InBetweenMemory.MemoryFile(path, cachedFileInfo.hash(), (int) fileSize);
 			}
 
-			byte[] data = Files.readAllBytes(path);
-			if (image ? !isPngFile(data) && !isJpegFile(data) : !isOggFile(data)) {
+			byte[] header;
+			try (InputStream in = new BufferedInputStream(Files.newInputStream(path))) {
+				header = in.readNBytes(64 * 1024);
+			}
+			if (image ? !isPngFile(header) && !isJpegFile(header) : !isOggFile(header)) {
 				LifeSeries.LOGGER.error("[In-Between] File {} is not a valid {} file.", path, image ? "PNG or JPEG" : "OGG (Vorbis)");
 				return null;
 			}
 			if (image) {
-				int[] size = isPngFile(data) ? pngSize(data) : jpegSize(data);
+				int[] size = isPngFile(header) ? pngSize(header) : jpegSize(header);
+				if (size == null && isJpegFile(header)) {
+					size = jpegSize(Files.readAllBytes(path));
+				}
 				int width = size == null ? 0 : size[0];
 				int height = size == null ? 0 : size[1];
 				if (width <= 0 || height <= 0 || width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION) {
@@ -132,9 +141,9 @@ public class InBetweenMemoryManager {
 					return null;
 				}
 			}
-			String hash = sha256(data);
-			hashCache.put(filePath, new FileInfo(data.length, lastModified, hash));
-			return new InBetweenMemory.MemoryFile(path, hash, data.length);
+			String hash = sha256(path);
+			hashCache.put(filePath, new FileInfo(fileSize, lastModified, hash));
+			return new InBetweenMemory.MemoryFile(path, hash, (int) fileSize);
 		} catch (Exception e) {
 			LifeSeries.LOGGER.error("[In-Between] Failed to read file {}", path, e);
 			return null;
@@ -216,6 +225,22 @@ public class InBetweenMemoryManager {
 	public static String sha256(byte[] data) {
 		try {
 			return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));
+		} catch (Exception e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	public static String sha256(Path path) throws IOException {
+		try (InputStream in = Files.newInputStream(path)) {
+			MessageDigest digest = MessageDigest.getInstance("SHA-256");
+			byte[] buffer = new byte[8192];
+			int read;
+			while ((read = in.read(buffer)) != -1) {
+				digest.update(buffer, 0, read);
+			}
+			return HexFormat.of().formatHex(digest.digest());
+		} catch (IOException e) {
+			throw e;
 		} catch (Exception e) {
 			throw new IllegalStateException(e);
 		}

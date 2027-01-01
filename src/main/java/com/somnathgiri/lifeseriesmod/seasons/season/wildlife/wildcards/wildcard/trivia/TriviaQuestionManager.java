@@ -7,9 +7,12 @@ import com.somnathgiri.lifeseriesmod.config.StringListConfig;
 import net.mat0u5.matlib.utils.resource.ResourceHandler;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.lang.reflect.Type;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.*;
 
@@ -64,10 +67,13 @@ public class TriviaQuestionManager {
         }
     }
 
+    private static final Gson GSON = new Gson();
+    private static final Type QUESTIONS_LIST_TYPE = new TypeToken<List<TriviaQuestion>>() {}.getType();
+
     public List<TriviaQuestion> getTriviaQuestions() throws IOException {
-        String content = new String(Files.readAllBytes(file.toPath()));
-        Gson gson = new Gson();
-        return gson.fromJson(content, new TypeToken<List<TriviaQuestion>>() {}.getType());
+        try (BufferedReader reader = Files.newBufferedReader(file.toPath(), StandardCharsets.UTF_8)) {
+            return GSON.fromJson(reader, QUESTIONS_LIST_TYPE);
+        }
     }
 
     public List<TriviaQuestion> tryGetTriviaQuestions() {
