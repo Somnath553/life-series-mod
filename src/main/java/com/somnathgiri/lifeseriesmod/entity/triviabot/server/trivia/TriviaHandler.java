@@ -1,0 +1,109 @@
+package com.somnathgiri.lifeseriesmod.entity.triviabot.server.trivia;
+
+import com.somnathgiri.lifeseriesmod.entity.triviabot.TriviaBot;
+import com.somnathgiri.lifeseriesmod.network.LifeSeriesNetworkHandlerServer;
+import com.somnathgiri.lifeseriesmod.network.packets.simple.SimplePackets;
+import com.somnathgiri.lifeseriesmod.seasons.season.wildlife.wildcards.wildcard.trivia.TriviaQuestion;
+import com.somnathgiri.lifeseriesmod.utils.enums.TriviaGuiType;
+import com.somnathgiri.lifeseriesmod.utils.world.DatapackIntegration;
+import net.mat0u5.matlib.utils.other.Tuple;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+
+import java.util.List;
+
+public abstract class TriviaHandler {
+    protected TriviaBot bot;
+    public int difficulty = 0;
+    public int interactedAtAge = 0;
+    public int timeToComplete = 0;
+    public TriviaQuestion question;
+    public static TriviaGuiType guiType = TriviaGuiType.WILD_LIFE;
+
+    public TriviaHandler(TriviaBot bot) {
+        this.bot = bot;
+    }
+
+    public void tick() {
+        if (bot.interactedWith()) {
+            bot.triviaHandler.sendTimeUpdatePacket();
+        }
+    }
+
+    public void startTrivia(ServerPlayer boundPlayer) {
+        DatapackIntegration.EVENT_TRIVIA_BOT_OPEN.trigger(List.of(
+                new DatapackIntegration.Events.MacroEntry("Player", boundPlayer.getScoreboardName()),
+                new DatapackIntegration.Events.MacroEntry("TriviaBot", bot.getStringUUID())
+        ));
+
+        if (!bot.interactedWith() || question == null) {
+            interactedAtAge = bot.tickCount;
+            Tuple<Integer, TriviaQuestion> triviaQuestion = generateTrivia(boundPlayer);
+            difficulty = triviaQuestion.x;
+            question = triviaQuestion.y;
+            setTimeBasedOnDifficulty(difficulty);
+        }
+        sendTimeUpdatePacket();
+        LifeSeriesNetworkHandlerServer.sendTriviaPacket(boundPlayer, question.getQuestion(), difficulty, System.currentTimeMillis(), timeToComplete, question.getAnswers(), guiType);
+        bot.setInteractedWith(true);
+    }
+
+    public void copyTimers(TriviaHandler previous) {}
+
+    public abstract Tuple<Integer, TriviaQuestion> generateTrivia(ServerPlayer boundPlayer);
+    public abstract void setTimeBasedOnDifficulty(int difficulty);
+
+    public InteractionResult interactMob(Player player, InteractionHand hand) {
+        return InteractionResult.SUCCESS;
+    }
+
+    public void sendTimeUpdatePacket() {
+        ServerPlayer player = bot.serverData.getBoundPlayer();
+        if (player != null) {
+            int ticksSinceStart = bot.tickCount - interactedAtAge;
+            SimplePackets.TRIVIA_TIMER.sendToClient(ticksSinceStart, player);
+        }
+    }
+
+    public int getRemainingTicks() {
+        int ticksSinceStart = bot.tickCount - interactedAtAge;
+        return (timeToComplete*20) - ticksSinceStart;
+    }
+
+    public boolean handleAnswer(int answer) {
+        if (bot.level().isClientSide()) return false;
+        if (bot.submittedAnswer()) return false;
+        bot.setSubmittedAnswer(true);
+        if (question.isCorrectAnswer(answer)) {
+            answeredCorrect();
+        }
+        else {
+            answeredIncorrect();
+        }
+        return true;
+    }
+
+    public void answeredCorrect() {
+        ServerPlayer player = bot.serverData.getBoundPlayer();
+        if (player != null) {
+            DatapackIntegration.EVENT_TRIVIA_SUCCEED.trigger(List.of(
+                    new DatapackIntegration.Events.MacroEntry("Player", player.getScoreboardName()),
+                    new DatapackIntegration.Events.MacroEntry("TriviaBot", bot.getStringUUID())
+            ));
+        }
+        bot.setAnsweredRight(true);
+    }
+
+    public void answeredIncorrect() {
+        ServerPlayer player = bot.serverData.getBoundPlayer();
+        if (player != null) {
+            DatapackIntegration.EVENT_TRIVIA_FAIL.trigger(List.of(
+                    new DatapackIntegration.Events.MacroEntry("Player", player.getScoreboardName()),
+                    new DatapackIntegration.Events.MacroEntry("TriviaBot", bot.getStringUUID())
+            ));
+        }
+        bot.setAnsweredRight(false);
+    }
+}

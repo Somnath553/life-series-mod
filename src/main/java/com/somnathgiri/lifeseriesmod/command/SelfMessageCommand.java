@@ -1,0 +1,40 @@
+package com.somnathgiri.lifeseriesmod.command;
+
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.somnathgiri.lifeseriesmod.command.manager.CustomCommand;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.network.chat.Component;
+
+public class SelfMessageCommand extends CustomCommand {
+
+    @Override
+    public boolean isAllowed() {
+        return true;
+    }
+
+    @Override
+    public Component getBannedText() {
+        return Component.nullToEmpty("");
+    }
+
+    @Override
+    public void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(
+            literal("selfmsg")
+                .then(argument("message", greedyStringArg())
+                    .executes(context -> execute(
+                        context.getSource(),
+                        StringArgumentType.getString(context ,"message")
+                    ))
+                )
+        );
+
+    }
+
+    public int execute(CommandSourceStack source, String string) {
+        if (checkBanned(source)) return -1;
+        source.sendSystemMessage(Component.nullToEmpty(string));
+        return 1;
+    }
+}

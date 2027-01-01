@@ -1,0 +1,253 @@
+package com.somnathgiri.lifeseriesmod.mixin;
+
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import dev.kikugie.fletching_table.annotation.MixinEnvironment;
+import com.somnathgiri.lifeseriesmod.LifeSeries;
+import com.somnathgiri.lifeseriesmod.seasons.season.doublelife.DoubleLife;
+import com.somnathgiri.lifeseriesmod.seasons.season.finallife.FinalLife;
+import com.somnathgiri.lifeseriesmod.seasons.season.finallife.inbetween.ability.AbilityManager;
+import com.somnathgiri.lifeseriesmod.seasons.season.finallife.inbetween.ability.abilities.SummonAbility;
+import com.somnathgiri.lifeseriesmod.seasons.season.wildlife.wildcards.wildcard.superpowers.Superpowers;
+import com.somnathgiri.lifeseriesmod.seasons.season.wildlife.wildcards.wildcard.superpowers.SuperpowersWildcard;
+import com.somnathgiri.lifeseriesmod.seasons.season.wildlife.wildcards.wildcard.superpowers.superpower.Superspeed;
+import com.somnathgiri.lifeseriesmod.utils.interfaces.IPlayer;
+import com.somnathgiri.lifeseriesmod.utils.interfaces.IPlayerUsername;
+import com.somnathgiri.lifeseriesmod.utils.other.OtherUtils;
+import com.somnathgiri.lifeseriesmod.utils.player.NicknameManager;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.phys.Vec3;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+import static com.somnathgiri.lifeseriesmod.LifeSeries.currentSeason;
+
+//? if <= 1.20.5 {
+/*import net.minecraft.world.item.enchantment.FrostWalkerEnchantment;
+*///?} else {
+import net.minecraft.core.Vec3i;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate;
+import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider;
+import net.minecraft.world.level.material.Fluids;
+import java.util.Optional;
+import net.minecraft.world.item.enchantment.LevelBasedValue;
+import net.minecraft.world.item.enchantment.effects.ReplaceDisk;
+//?}
+//? if > 1.21.9
+import net.minecraft.world.level.gamerules.GameRule;
+//? if <= 1.21.6 {
+/*import com.somnathgiri.lifeseriesmod.seasons.season.wildlife.morph.MorphComponent;
+import com.somnathgiri.lifeseriesmod.seasons.season.wildlife.morph.MorphManager;
+import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.EntityType;
+*///?}
+
+//? if <= 26.3 {
+/*import com.somnathgiri.lifeseriesmod.seasons.season.doublelife.DoubleLife;
+import com.somnathgiri.lifeseriesmod.seasons.util.WatcherManager;
+*///?}
+
+@Mixin(value = Player.class, priority = 1)
+@MixinEnvironment(type = MixinEnvironment.Env.MAIN)
+public abstract class PlayerMixin implements IPlayerUsername {
+
+    /**
+     * In {@link LivingEntityMixin} for <= 26.3
+     */
+    //? if <= 26.3 {
+    /*@Inject(method = "isHurt", at = @At("HEAD"), cancellable = true)
+    private void canFoodHeal(CallbackInfoReturnable<Boolean> cir) {
+        if (LifeSeries.isClientOrDisabled()) return;
+        if (currentSeason instanceof DoubleLife doubleLife)  {
+            Player player = (Player) (Object) this;
+            if (WatcherManager.isWatcher(player)) return;
+
+            if (player instanceof ServerPlayer serverPlayer) {
+                doubleLife.canFoodHeal(serverPlayer, cir);
+            }
+        }
+        if (currentSeason instanceof FinalLife && (Object) this instanceof ServerPlayer serverPlayer && SummonAbility.preventsFoodHeal(serverPlayer)) {
+            cir.setReturnValue(false);
+        }
+    }
+
+    @WrapOperation(method = "actuallyHurt", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;setHealth(F)V"))
+    private void preventHealthLoss(Player player, float health, Operation<Void> original, @Local(argsOnly = true) DamageSource source) {
+        if (!LifeSeries.isClientOrDisabled() && currentSeason instanceof FinalLife && player instanceof ServerPlayer serverPlayer) {
+            if (health < player.getHealth() && AbilityManager.preventHealthLoss(serverPlayer, source, health)) {
+                return;
+            }
+        }
+        original.call(player, health);
+    }
+    *///?}
+
+    //? if <= 1.20.3 {
+    /*@Inject(method = "getStandingEyeHeight", at = @At("HEAD"), cancellable = true)
+    public void getBaseDimensions(Pose pose, EntityDimensions entityDimensions, CallbackInfoReturnable<Float> cir) {
+        if (LifeSeries.modFullyDisabled()) return;
+        Player player = (Player) (Object) this;
+        MorphComponent morphComponent = MorphManager.getOrCreateComponent(player);
+        if (!morphComponent.isMorphed()) return;
+
+        float scaleRatio = 1 / player.getScale();
+        LivingEntity dummy = morphComponent.getDummy();
+        if (morphComponent.isMorphed() && dummy != null) {
+            cir.setReturnValue(dummy.getEyeHeight(pose) * scaleRatio);
+        }
+    }
+    *///?}
+
+    //? if <= 1.21.6 {
+    /*//? if <= 1.20.3 {
+    /^@Inject(method = "getDimensions", at = @At("HEAD"), cancellable = true)
+    ^///?} else {
+    @Inject(method = "getDefaultDimensions", at = @At("HEAD"), cancellable = true)
+    //?}
+    public void getBaseDimensions(Pose pose, CallbackInfoReturnable<EntityDimensions> cir) {
+        if (LifeSeries.modFullyDisabled()) return;
+        Player player = (Player) (Object) this;
+        MorphComponent morphComponent = MorphManager.getOrCreateComponent(player);
+        if (!morphComponent.isMorphed()) return;
+
+        EntityType<?> morphType = morphComponent.getType();
+        if (morphType != null) {
+            float scaleRatio = 1 / player.getScale();
+            EntityDimensions morphDimensions = morphType.getDimensions();
+            cir.setReturnValue(morphDimensions.scale(scaleRatio, scaleRatio));
+        }
+    }
+    *///?}
+
+    @Inject(method = "updatePlayerPose", at = @At("HEAD"), cancellable = true)
+    private void keepPose(CallbackInfo ci) {
+        if (SummonAbility.isBeingSummoned((Player) (Object) this)) ci.cancel();
+    }
+
+    @Inject(method = "causeFallDamage", at = @At("HEAD"), cancellable = true)
+    private void noDamageLanding(CallbackInfoReturnable<Boolean> cir) {
+        if (SummonAbility.preventsFallDamage((Player) (Object) this)) cir.setReturnValue(false);
+    }
+
+    @Inject(method = "isImmobile", at = @At("HEAD"), cancellable = true)
+    private void makeImmpbile(CallbackInfoReturnable<Boolean> cir) {
+        if (SummonAbility.isBeingSummoned((Player) (Object) this)) cir.setReturnValue(true);
+    }
+
+    @Inject(method = "tick", at = @At("HEAD"))
+    private void updateHitbox(CallbackInfo ci) {
+        if (LifeSeries.modFullyDisabled()) return;
+        ((Player) (Object) this).refreshDimensions();
+    }
+
+    //? if >= 26.3 {
+    @Unique
+    private static final ReplaceDisk ls$frostWalker =  new ReplaceDisk(LevelBasedValue.perLevel(3.0F, 1.0F), LevelBasedValue.constant(1.0F), new Vec3i(0, -1, 0), Optional.of(BlockPredicate.allOf(BlockPredicate.matchesTag(new Vec3i(0, 1, 0), BlockTags.AIR), BlockPredicate.matchesBlocks(Blocks.WATER), BlockPredicate.matchesFluids(Fluids.WATER), BlockPredicate.unobstructed())), BlockStateProvider.holderOf(Blocks.FROSTED_ICE), Optional.of(GameEvent.BLOCK_PLACE));
+    //?} else if > 1.20.5 {
+    /*@Unique
+    private static final ReplaceDisk ls$frostWalker =  new ReplaceDisk(LevelBasedValue.perLevel(3.0F, 1.0F), LevelBasedValue.constant(1.0F), new Vec3i(0, -1, 0), Optional.of(BlockPredicate.allOf(BlockPredicate.matchesTag(new Vec3i(0, 1, 0), BlockTags.AIR), BlockPredicate.matchesBlocks(Blocks.WATER), BlockPredicate.matchesFluids(Fluids.WATER), BlockPredicate.unobstructed())), BlockStateProvider.simple(Blocks.FROSTED_ICE), Optional.of(GameEvent.BLOCK_PLACE));
+    *///?}
+
+    @Inject(method = "travel", at = @At("HEAD"))
+    private void travel(Vec3 movementInput, CallbackInfo ci) {
+        if (LifeSeries.modFullyDisabled()) return;
+        LivingEntity entity = (LivingEntity) (Object) this;
+        if (!(entity instanceof ServerPlayer player) || LifeSeries.modDisabled()) return;
+        if (!player.onGround()) return;
+        if (!SuperpowersWildcard.hasActivatedPower(player, Superpowers.SUPERSPEED)) return;
+
+        //? if <= 1.20.5 {
+        /*FrostWalkerEnchantment.onEntityMoved(entity, entity.level(), entity.blockPosition(), Superspeed.FROST_WALKER_LEVEL.get());
+        *///?} else {
+        ls$frostWalker.apply(((IPlayer) player).ls$getServerLevel(), Superspeed.FROST_WALKER_LEVEL.get(), null, player, player.position());
+        //?}
+    }
+
+
+
+    @Unique
+    private Component ls$cachedDisplayName = null;
+    @Unique
+    private int ls$cacheAge = -1;
+    @Unique
+    private boolean ls$preventRecursion = false;
+    @ModifyArg(method = "getDisplayName", at = @At( value = "INVOKE", target = "Lnet/minecraft/world/scores/PlayerTeam;formatNameForTeam(Lnet/minecraft/world/scores/Team;Lnet/minecraft/network/chat/Component;)Lnet/minecraft/network/chat/MutableComponent;" ))
+    private Component ls$injectNickname(Component originalName) {
+        try {
+            Player player = (Player) (Object) this;
+            if (ls$preventRecursion) {
+                return originalName;
+            }
+
+            if (ls$cacheAge == player.tickCount && ls$cachedDisplayName != null) {
+                return ls$cachedDisplayName;
+            }
+
+            if (player.level().getServer() != null && !player.level().getServer().isSameThread()) {
+                return originalName;
+            }
+
+            ls$preventRecursion = true;
+
+            Component nickname = NicknameManager.getNicknameText(OtherUtils.profileId(player.getGameProfile()));
+
+            if (nickname != null) {
+                ls$cachedDisplayName = nickname;
+                ls$cacheAge = player.tickCount;
+                ls$preventRecursion = false;
+                return nickname;
+            }
+
+            ls$preventRecursion = false;
+        } catch (Exception e) {
+            ls$preventRecursion = false;
+            e.printStackTrace();
+        }
+
+        return originalName;
+    }
+
+    @Override
+    public void ls$resetUsernameCache() {
+        this.ls$cachedDisplayName = null;
+        this.ls$cacheAge = -1;
+    }
+
+    //? if <= 1.21.9 {
+    /*@WrapOperation(method = "dropEquipment", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/GameRules;getBoolean(Lnet/minecraft/world/level/GameRules$Key;)Z"))
+    private boolean changeKeepInventory(GameRules instance, GameRules.Key<GameRules.BooleanValue> key, Operation<Boolean> original) {
+        Player player = (Player) (Object) this;
+        boolean result = original.call(instance, key);
+        if (player instanceof ServerPlayer serverPlayer) {
+            return currentSeason.modifyKeepInventory(serverPlayer, result);
+        }
+        return result;
+    }
+    *///?} else {
+    @WrapOperation(method = "dropEquipment", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/gamerules/GameRules;get(Lnet/minecraft/world/level/gamerules/GameRule;)Ljava/lang/Object;"))
+    private <T> T changeKeepInventory(GameRules instance, GameRule<T> gameRule, Operation<T> original) {
+        Player player = (Player) (Object) this;
+        T result = original.call(instance, gameRule);
+        if (result instanceof Boolean originalBoolean && originalBoolean != null && player instanceof ServerPlayer serverPlayer) {
+            Boolean modified = currentSeason.modifyKeepInventory(serverPlayer, originalBoolean);
+            return (T) modified;
+        }
+        return result;
+    }
+    //?}
+}

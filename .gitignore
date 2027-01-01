@@ -1,25 +1,45 @@
+# gradle
+.env
+.gradle
+.kotlin
+.gradle/
+build/
+out/
+classes/
+/output/
+
 # eclipse
-bin
+
 *.launch
-.settings
-.metadata
+
+# idea
+
+.idea/
+!.idea/icon.png
+!.idea/icon.svg
+*.iml
+*.ipr
+*.iws
+
+# vscode
+
+.settings/
+.vscode/
+bin/
 .classpath
 .project
 
-# idea
-out
-*.ipr
-*.iws
-*.iml
-.idea
+# macos
 
-# gradle
-build
-.gradle
+*.DS_Store
 
-# other
-eclipse
-run
+# fabric
 
-# Files from Forge MDK
-forge*changelog.txt
+run/
+
+# java
+
+hs_err_*.log
+replay_*.log
+*.hprof
+*.jfr

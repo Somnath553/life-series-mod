@@ -1,0 +1,169 @@
+package com.somnathgiri.lifeseriesmod.seasons.season.pastlife;
+
+import com.mojang.brigadier.CommandDispatcher;
+import com.somnathgiri.lifeseriesmod.LifeSeries;
+import com.somnathgiri.lifeseriesmod.command.manager.CustomCommand;
+import com.somnathgiri.lifeseriesmod.config.modifiable.ModifiableText;
+import com.somnathgiri.lifeseriesmod.seasons.season.Seasons;
+import com.somnathgiri.lifeseriesmod.seasons.session.SessionAction;
+import net.mat0u5.matlib.utils.player.PermissionManager;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.network.chat.Component;
+
+import java.util.List;
+import java.util.Random;
+
+import static com.somnathgiri.lifeseriesmod.LifeSeries.currentSeason;
+import static com.somnathgiri.lifeseriesmod.LifeSeries.currentSession;
+
+public class PastLifeCommands extends CustomCommand {
+    public Random rnd = new Random();
+
+    @Override
+    public boolean isAllowed() {
+        return LifeSeries.isSeason(Seasons.PAST_LIFE);
+    }
+
+    @Override
+    public Component getBannedText() {
+        return Component.nullToEmpty("This command is only available when playing Past Life.");
+    }
+
+    public List<String> getAdminCommands() {
+        return List.of("pastlife");
+    }
+
+    public List<String> getNonAdminCommands() {
+        return List.of();
+    }
+
+    @Override
+    public void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(
+            literal("pastlife")
+                    .requires(requireAdmin())
+                    .then(literal("boogeyman")
+                        .executes(context -> pickBoogeyman(context.getSource()))
+                    )
+                    .then(literal("society")
+                        .executes(context -> pickSociety(context.getSource()))
+                    )
+                    .then(literal("pickRandom")
+                        .executes(context -> pickRandom(context.getSource()))
+                    )
+        );
+    }
+
+    public int pickRandom(CommandSourceStack source) {
+        if (checkBanned(source)) return -1;
+
+        if (!currentSession.statusStarted()) {
+            sendCommandFailure(source, ModifiableText.SESSION_ERROR_NOTSTARTED.get());
+            return -1;
+        }
+
+        boolean bannedSociety = !currentSeason.secretSociety.SOCIETY_ENABLED.get() || currentSeason.secretSociety.societyStarted || currentSeason.secretSociety.societyEnded;
+        boolean bannedBoogeyman = !currentSeason.boogeymanManager.BOOGEYMAN_ENABLED.get() || currentSeason.boogeymanManager.boogeymanChosen;
+        for (SessionAction action : currentSession.getSessionActions()) {
+            if (action.sessionMessage.equalsIgnoreCase(ModifiableText.SESSION_ACTION_SOCIETY.getString())) {
+                bannedSociety = true;
+            }
+            if (action.sessionMessage.equalsIgnoreCase(ModifiableText.SESSION_ACTION_BOOGEYMAN.getString())) {
+                bannedBoogeyman = true;
+            }
+        }
+
+        if (bannedBoogeyman && bannedSociety) {
+            sendCommandFailure(source, ModifiableText.PASTLIFE_TWIST_FAIL.get());
+            return -1;
+        }
+
+        sendCommandFeedback(source, ModifiableText.PASTLIFE_TWIST_RANDOM.get());
+        if (!bannedBoogeyman && bannedSociety) {
+            currentSeason.boogeymanManager.addSessionActions();
+            return 1;
+        }
+
+        if (bannedBoogeyman && !bannedSociety) {
+            currentSeason.secretSociety.addSessionActions();
+            return 1;
+        }
+
+        if (!bannedBoogeyman && !bannedSociety) {
+            if (rnd.nextInt(2) == 0) {
+                currentSeason.boogeymanManager.addSessionActions();
+            }
+            else {
+                currentSeason.secretSociety.addSessionActions();
+            }
+            currentSession.getSessionActions().get(currentSession.getSessionActions().size() - 1).sessionMessage = "Randomly Selected Twist";
+            return 1;
+        }
+        return 1;
+    }
+
+    public int pickSociety(CommandSourceStack source) {
+        if (checkBanned(source)) return -1;
+
+        if (!currentSession.statusStarted()) {
+            sendCommandFailure(source, ModifiableText.SESSION_ERROR_NOTSTARTED.get());
+            return -1;
+        }
+
+        if (!currentSeason.secretSociety.SOCIETY_ENABLED.get()) {
+            sendCommandFailure(source, ModifiableText.PASTLIFE_TWIST_SOCIETY_ERROR_DISABLED.get());
+            return -1;
+        }
+
+        if (currentSeason.secretSociety.societyEnded) {
+            sendCommandFailure(source, ModifiableText.PASTLIFE_TWIST_SOCIETY_ERROR_ENDED.get());
+            return -1;
+        }
+
+        if (currentSeason.secretSociety.societyStarted) {
+            sendCommandFailure(source, ModifiableText.PASTLIFE_TWIST_SOCIETY_ERROR_STARTED.get());
+            return -1;
+        }
+
+        for (SessionAction action : currentSession.getSessionActions()) {
+            if (action.sessionMessage.equalsIgnoreCase(ModifiableText.SESSION_ACTION_SOCIETY.getString())) {
+                sendCommandFailure(source, ModifiableText.PASTLIFE_TWIST_SOCIETY_ERROR_QUEUED.get());
+                return -1;
+            }
+        }
+
+        currentSeason.secretSociety.addSessionActions();
+        sendCommandFeedback(source, ModifiableText.PASTLIFE_TWIST_SOCIETY.get());
+        return 1;
+    }
+
+    public int pickBoogeyman(CommandSourceStack source) {
+        if (checkBanned(source)) return -1;
+
+        if (!currentSession.statusStarted()) {
+            sendCommandFailure(source, ModifiableText.SESSION_ERROR_NOTSTARTED.get());
+            return -1;
+        }
+
+        if (!currentSeason.boogeymanManager.BOOGEYMAN_ENABLED.get()) {
+            sendCommandFailure(source, ModifiableText.PASTLIFE_TWIST_BOOGEYMAN_ERROR_DISABLED.get());
+            return -1;
+        }
+
+        if (currentSeason.boogeymanManager.boogeymanChosen) {
+            sendCommandFailure(source, ModifiableText.PASTLIFE_TWIST_BOOGEYMAN_ERROR_CHOSEN.get());
+            return -1;
+        }
+
+        for (SessionAction action : currentSession.getSessionActions()) {
+            if (action.sessionMessage.equalsIgnoreCase(ModifiableText.SESSION_ACTION_BOOGEYMAN.getString())) {
+                sendCommandFailure(source, ModifiableText.PASTLIFE_TWIST_BOOGEYMAN_ERROR_QUEUED.get());
+                return -1;
+            }
+        }
+
+        currentSeason.boogeymanManager.addSessionActions();
+        sendCommandFeedback(source, ModifiableText.PASTLIFE_TWIST_BOOGEYMAN.get());
+        return 1;
+    }
+}

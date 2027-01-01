@@ -1,0 +1,113 @@
+package com.somnathgiri.lifeseriesmod.seasons.season.nicelife;
+
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.somnathgiri.lifeseriesmod.LifeSeries;
+import com.somnathgiri.lifeseriesmod.command.manager.CustomCommand;
+import com.somnathgiri.lifeseriesmod.config.modifiable.ModifiableText;
+import com.somnathgiri.lifeseriesmod.seasons.season.Seasons;
+import com.somnathgiri.lifeseriesmod.seasons.season.wildlife.wildcards.wildcard.trivia.TriviaQuestion;
+import com.somnathgiri.lifeseriesmod.seasons.season.wildlife.wildcards.wildcard.trivia.TriviaQuestionManager;
+import net.mat0u5.matlib.utils.player.PermissionManager;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.network.chat.Component;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class NiceLifeTriviaCommand extends CustomCommand {
+
+    @Override
+    public boolean isAllowed() {
+        return LifeSeries.isSeason(Seasons.NICE_LIFE);
+    }
+
+    @Override
+    public Component getBannedText() {
+        return Component.nullToEmpty("This command is only available in Nice Life.");
+    }
+
+    public List<String> getAdminCommands() {
+        return List.of("trivia");
+    }
+
+    public List<String> getNonAdminCommands() {
+        return List.of();
+    }
+
+    @Override
+    public void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(
+                literal("trivia")
+                        .requires(requireAdmin())
+                        .then(literal("set")
+                                .requires(requireIf(this::isAllowed))
+                                .then(argument("question", greedyStringArg())
+                                        .suggests(suggestList(this::getTriviaSuggestionsStr))
+                                        .executes(context -> setTrivia(
+                                                        context.getSource(),
+                                                        StringArgumentType.getString(context, "question")
+                                                )
+                                        )
+                                )
+                                .then(literal("reset")
+                                        .executes(context -> resetTrivia(
+                                                context.getSource()
+                                        ))
+                                )
+                        )
+        );
+    }
+
+
+    public List<String> getTriviaSuggestionsStr() {
+        List<String> result = new ArrayList<>();
+        for (TriviaQuestion question : getTriviaQuestions()) {
+            result.add(question.getQuestion());
+        }
+        return result;
+    }
+
+    public List<TriviaQuestion> getTriviaQuestions() {
+        List<TriviaQuestion> result = new ArrayList<>();
+        TriviaQuestionManager manager = NiceLifeTriviaManager.triviaQuestions;
+        if (manager != null) {
+            try {
+                result.addAll(manager.getTriviaQuestions());
+            }catch(Exception e) {}
+        }
+        return result;
+    }
+
+    private int setTrivia(CommandSourceStack source, String question) {
+        if (checkBanned(source)) return -1;
+
+        TriviaQuestion triviaQuestion = null;
+        for (TriviaQuestion possibleQuestion : getTriviaQuestions()) {
+            if (possibleQuestion.getQuestion().equals(question)) {
+                triviaQuestion = possibleQuestion;
+                break;
+            }
+        }
+
+        if (triviaQuestion == null) {
+            sendCommandFailure(source, ModifiableText.NICELIFE_TRIVIA_NOTFOUND.get());
+            return -1;
+        }
+
+        NiceLifeTriviaManager.preAssignedTrivia = triviaQuestion;
+
+        sendCommandFeedback(source, ModifiableText.NICELIFE_TRIVIA_ASSIGNED.get());
+
+        return 1;
+    }
+
+    private int resetTrivia(CommandSourceStack source) {
+        if (checkBanned(source)) return -1;
+        NiceLifeTriviaManager.preAssignedTrivia = null;
+
+        sendCommandFeedback(source, ModifiableText.NICELIFE_TRIVIA_RESET.get());
+
+        return 1;
+    }
+}

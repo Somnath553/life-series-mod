@@ -1,0 +1,136 @@
+#Available Tags: {skip_ping}, {build_skip}, {build_all}, {build_fabric}, {skip_discord}
+
+name: build
+
+on:
+  push:
+    branches:
+      - main
+      - master
+      - dev
+      - snapshot
+      - matlib
+      - finallife
+
+jobs:
+  notify:
+    if: ${{ !contains(github.event.head_commit.message, '{skip_discord}') }}
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check if webhook is configured
+        id: check_webhook
+        run: |
+          if [ -z "${{ secrets.DISCORD_WEBHOOK }}" ]; then
+            echo "skip=true" >> $GITHUB_OUTPUT
+          else
+            echo "skip=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Get branch name
+        if: steps.check_webhook.outputs.skip != 'true'
+        id: get_branch_name
+        run: |
+          BRANCH_NAME=${GITHUB_REF#refs/heads/}
+          echo "BRANCH_NAME=$BRANCH_NAME" >> $GITHUB_ENV
+
+      - name: Prepare and clean commit message
+        if: steps.check_webhook.outputs.skip != 'true'
+        id: prepare_commit_message
+        run: |
+          RAW_COMMIT_MESSAGE="${{ github.event.head_commit.message }}"
+
+          TAGS=$(echo "$RAW_COMMIT_MESSAGE" | grep -oE '\{[^}]+\}' | tr -d '{}' | awk '{tags = tags $0", "} END {sub(", $", "", tags); print tags}')
+          if [ -n "$TAGS" ]; then
+            COMMIT_FOOTER="\\n\`Tags: $TAGS\`"
+          else
+            COMMIT_FOOTER=""
+          fi
+
+          # Clean the commit message by removing all tags
+          COMMIT_MESSAGE=$(echo "$RAW_COMMIT_MESSAGE" | sed -E 's/\{[^}]+\}//g' | sed 's/%0A/\\n/g' | jq -s -Rr @json)
+          COMMIT_MESSAGE=${COMMIT_MESSAGE:1:-1}
+
+          echo "COMMIT_MESSAGE=$COMMIT_MESSAGE" >> $GITHUB_ENV
+          echo "COMMIT_FOOTER=$COMMIT_FOOTER" >> $GITHUB_ENV
+
+      - name: Get Title
+        if: steps.check_webhook.outputs.skip != 'true'
+        id: discord_title
+        run: |
+          if echo "${{ github.event.head_commit.message }}" | grep -q "{skip_ping}"; then
+            echo "MESSAGE_TITLE=*Ping Skipped.*" >> $GITHUB_ENV
+          else
+            echo "MESSAGE_TITLE=<@&1346436504427171961>" >> $GITHUB_ENV
+          fi
+
+      - name: Discord Message
+        if: steps.check_webhook.outputs.skip != 'true'
+        uses: satak/webrequest-action@master
+        with:
+          url: ${{ secrets.DISCORD_WEBHOOK }}
+          method: POST
+          payload: '{ "content": "${{ env.MESSAGE_TITLE }}", "embeds": [{ "title": "[${{ github.repository }}:${{ env.BRANCH_NAME }}] - new commit", "author": {"name": "${{ github.event.head_commit.author.name}}","url": "https://github.com/${{ github.event.head_commit.author.name}}","icon_url": "https://github.com/${{ github.event.head_commit.author.name}}.png"},"description": "`Commit Message:` ```\n${{ env.COMMIT_MESSAGE }}```${{ env.COMMIT_FOOTER }}", "url": "https://github.com/${{ github.repository }}/commit/${{ github.sha }}", "color": 5315202 }] }'
+
+  check_matlib:
+    runs-on: ubuntu-22.04
+    outputs:
+      local: ${{ steps.check.outputs.local }}
+    steps:
+      - name: checkout gradle.properties
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: gradle.properties
+          sparse-checkout-cone-mode: false
+
+      - name: Check if MatLib is a local dependency
+        id: check
+        run: |
+          if grep -qE '^\s*deps\.matlib\.local\s*=\s*true\s*$' gradle.properties; then
+            echo "local=true" >> $GITHUB_OUTPUT
+            echo "::notice::deps.matlib.local=true, skipping build"
+          else
+            echo "local=false" >> $GITHUB_OUTPUT
+          fi
+
+  build:
+    needs: check_matlib
+    if: ${{ needs.check_matlib.outputs.local != 'true' && !contains(github.event.head_commit.message, '{build_skip}') }}
+    runs-on: ubuntu-22.04
+    steps:
+      - name: checkout repository
+        uses: actions/checkout@v4
+
+      - name: validate gradle wrapper
+        uses: gradle/wrapper-validation-action@v2
+
+      - name: setup jdk 25
+        uses: actions/setup-java@v4
+        with:
+          java-version: 25
+          distribution: 'microsoft'
+
+      - name: make gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Set build scope
+        run: |
+          if echo "${{ github.event.head_commit.message }}" | grep -q "{build_all}"; then
+            echo "GRADLE_ONLY_FABRIC=false" >> $GITHUB_ENV
+            echo "GRADLE_ONLY_IMPORTANT_FABRIC=false" >> $GITHUB_ENV
+          elif echo "${{ github.event.head_commit.message }}" | grep -q "{build_fabric}"; then
+            echo "GRADLE_ONLY_FABRIC=true" >> $GITHUB_ENV
+            echo "GRADLE_ONLY_IMPORTANT_FABRIC=false" >> $GITHUB_ENV
+          else
+            echo "GRADLE_ONLY_FABRIC=false" >> $GITHUB_ENV
+            echo "GRADLE_ONLY_IMPORTANT_FABRIC=true" >> $GITHUB_ENV
+          fi
+
+      - name: build
+        run: ./gradlew build
+
+      - name: capture build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Built JARs
+          path: |
+            ./versions/**/build/libs/*.jar

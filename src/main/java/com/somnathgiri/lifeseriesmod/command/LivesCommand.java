@@ -1,0 +1,406 @@
+package com.somnathgiri.lifeseriesmod.command;
+
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.somnathgiri.lifeseriesmod.LifeSeries;
+import com.somnathgiri.lifeseriesmod.command.manager.CustomCommand;
+import com.somnathgiri.lifeseriesmod.config.modifiable.ModifiableText;
+import com.somnathgiri.lifeseriesmod.seasons.boogeyman.advanceddeaths.AdvancedDeathsManager;
+import com.somnathgiri.lifeseriesmod.seasons.season.Seasons;
+import com.somnathgiri.lifeseriesmod.seasons.season.doublelife.DoubleLife;
+import com.somnathgiri.lifeseriesmod.seasons.util.LivesManager;
+import com.somnathgiri.lifeseriesmod.utils.interfaces.IPlayer;
+import com.somnathgiri.lifeseriesmod.utils.other.OtherUtils;
+import com.somnathgiri.lifeseriesmod.utils.player.PlayerUtils;
+import net.mat0u5.matlib.utils.other.TextUtils;
+import net.mat0u5.matlib.utils.other.Time;
+import net.mat0u5.matlib.utils.player.PermissionManager;
+import net.mat0u5.matlib.utils.player.ScoreboardUtils;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.scores.PlayerScoreEntry;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+
+import static com.somnathgiri.lifeseriesmod.LifeSeries.currentSeason;
+import static com.somnathgiri.lifeseriesmod.LifeSeries.livesManager;
+
+public class LivesCommand extends CustomCommand {
+
+    public boolean isAllowedNormal() {
+        return isAllowed() && isNormalLife();
+    }
+
+    public boolean isAllowedLimited() {
+        return isAllowed() && !isNormalLife();
+    }
+
+    public boolean isNormalLife() {
+        return !LifeSeries.isSeason(Seasons.LIMITED_LIFE);
+    }
+
+    @Override
+    public boolean isAllowed() {
+        return !LifeSeries.isSeason(Seasons.UNASSIGNED);
+    }
+
+    @Override
+    public Component getBannedText() {
+        return Component.nullToEmpty("This command is only available when you have selected a Season.");
+    }
+
+    public List<String> getAdminCommands() {
+        return List.of("lives");
+    }
+
+    public List<String> getNonAdminCommands() {
+        return List.of("lives");
+    }
+
+    @Override
+    public void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(
+            literal("lives")
+            .executes(context -> showLives(context.getSource()))
+            .then(literal("reload")
+                .requires(requireAdmin())
+                .executes(context -> reloadLives(
+                    context.getSource())
+                )
+            )
+            .then(literal("add")
+                .requires(requireAdmin())
+                .then(argument("player", EntityArgument.players())
+                    .executes(context -> lifeManager(
+                        context.getSource(), EntityArgument.getPlayers(context, "player"), 1, false, false)
+                    )
+                    .then(argument("amount", integerArg(1))
+                        .requires(requireIf(this::isAllowedNormal))
+                        .executes(context -> lifeManager(
+                            context.getSource(), EntityArgument.getPlayers(context, "player"), IntegerArgumentType.getInteger(context, "amount"), false, false)
+                        )
+                    )
+                    .then(argument("time", greedyStringArg())
+                        .requires(requireIf(this::isAllowedLimited))
+                        .suggests(suggestList(List.of("30m", "1h")))
+                        .executes(context -> lifeManager(
+                            context.getSource(), EntityArgument.getPlayers(context, "player"),
+                            StringArgumentType.getString(context, "time"), false, false, false)
+                        )
+                    )
+                )
+            )
+            .then(literal("remove")
+                .requires(requireAdmin())
+                .then(argument("player", EntityArgument.players())
+                    .executes(context -> lifeManager(
+                        context.getSource(), EntityArgument.getPlayers(context, "player"), -1, false, false)
+                    )
+                    .then(argument("amount", integerArg(1))
+                        .requires(requireIf(this::isAllowedNormal))
+                        .executes(context -> lifeManager(
+                            context.getSource(), EntityArgument.getPlayers(context, "player"), -IntegerArgumentType.getInteger(context, "amount"), false, false)
+                        )
+                        .then(literal("advancedDeath")
+                                .executes(context -> lifeManager(
+                                        context.getSource(), EntityArgument.getPlayers(context, "player"), -IntegerArgumentType.getInteger(context, "amount"), false, true)
+                                )
+                        )
+                    )
+                    .then(argument("time", greedyStringArg())
+                        .requires(requireIf(this::isAllowedLimited))
+                        .suggests(suggestList(List.of("30m", "1h")))
+                        .executes(context -> lifeManager(
+                            context.getSource(), EntityArgument.getPlayers(context, "player"),
+                            StringArgumentType.getString(context, "time"), false, true, false)
+                        )
+                        .then(literal("advancedDeath")
+                                .executes(context -> lifeManager(
+                                        context.getSource(), EntityArgument.getPlayers(context, "player"),
+                                        StringArgumentType.getString(context, "time"), false, true, true)
+                                )
+                        )
+                    )
+                )
+            )
+            .then(literal("set")
+                .requires(requireAdmin())
+                .then(argument("player", EntityArgument.players())
+                    .then(argument("amount", integerArg(0))
+                        .requires(requireIf(this::isAllowedNormal))
+                        .executes(context -> lifeManager(
+                            context.getSource(), EntityArgument.getPlayers(context, "player"), IntegerArgumentType.getInteger(context, "amount"), true, false)
+                        )
+                    )
+                    .then(argument("time", greedyStringArg())
+                        .requires(requireIf(this::isAllowedLimited))
+                        .suggests(suggestList(List.of("8h", "16h", "24h")))
+                        .executes(context -> lifeManager(
+                            context.getSource(), EntityArgument.getPlayers(context, "player"),
+                            StringArgumentType.getString(context, "time"), true, false, false)
+                        )
+                    )
+                )
+            )
+            .then(literal("get")
+                .requires(requireAdmin())
+                .then(argument("player", EntityArgument.player())
+                    .executes(context -> getLivesFor(
+                        context.getSource(), EntityArgument.getPlayer(context, "player"))
+                    )
+                )
+                .then(literal("*")
+                    .executes(context -> getAllLives(
+                            context.getSource())
+                    )
+                )
+            )
+            .then(literal("reset")
+                    .requires(requireAdmin())
+                    .then(argument("player", EntityArgument.players())
+                            .executes(context -> resetLives(
+                                    context.getSource(), EntityArgument.getPlayers(context, "player"))
+                            )
+                    )
+            )
+            .then(literal("resetAll")
+                    .requires(requireAdmin())
+                    .executes(context -> resetAllLives(
+                            context.getSource())
+                    )
+            )
+            .then(literal("rollLives")
+                    .requires(requireAdmin())
+                    .executes(context -> assignRandomLives(
+                            context.getSource(), PlayerUtils.getAllPlayers()
+                    ))
+                    .then(argument("players", EntityArgument.players())
+                            .executes(context -> assignRandomLives(
+                                    context.getSource(), EntityArgument.getPlayers(context, "players")
+                            ))
+                    )
+            )
+        );
+    }
+
+    public int showLives(CommandSourceStack source) {
+        if (checkBanned(source)) return -1;
+        ServerPlayer self = source.getPlayer();
+
+        if (self == null) return -1;
+        if (!((IPlayer) self).ls$hasAssignedLives()) {
+            sendCommandFeedbackQuiet(source, ModifiableText.LIVES_UNASSIGNED.get());
+            return 1;
+        }
+
+        Integer playerLives = ((IPlayer) self).ls$getLives();
+
+        sendCommandFeedbackQuiet(source, ModifiableText.LIVES_GET_SELF.get(livesManager.getFormattedLives(self), TextUtils.pluralize("life", "lives", playerLives)));
+
+        if (playerLives == null || playerLives <= 0) {
+            sendCommandFeedbackQuiet(source, ModifiableText.LIVES_GET_SELF_NONE.get());
+        }
+
+        return 1;
+    }
+
+    public int getAllLives(CommandSourceStack source) {
+        if (checkBanned(source)) return -1;
+
+        if (!ScoreboardUtils.existsObjective(LivesManager.SCOREBOARD_NAME)) {
+            sendCommandFailure(source, ModifiableText.LIVES_UNASSIGNED_ALL.get());
+            return -1;
+        }
+
+        //? if <= 1.20.2 {
+        /*Collection<Score> entries = ScoreboardUtils.getScores(LivesManager.SCOREBOARD_NAME);
+        *///?} else {
+        Collection<PlayerScoreEntry> entries = ScoreboardUtils.getScores(LivesManager.SCOREBOARD_NAME);
+        //?}
+        if (entries.isEmpty()) {
+            sendCommandFailure(source, ModifiableText.LIVES_UNASSIGNED_ALL.get());
+            return -1;
+        }
+
+        MutableComponent text = ModifiableText.LIVES_ASSIGNED_LIST.get().copy();
+        //? if <= 1.20.2 {
+        /*for (Score entry : entries) {
+            String name = entry.getOwner();
+            int lives = entry.getScore();
+        *///?} else {
+        for (PlayerScoreEntry entry : entries) {
+            String name = entry.owner();
+            int lives = entry.value();
+        //?}
+            if (name.startsWith("`")) continue;
+            var color = livesManager.getColorForLives(lives);
+            //~ if >= 26.2 '.withStyle(color)' -> '.withColor(color.textColor())' {
+            text.append(ModifiableText.LIVES_ASSIGNED_LIST_ENTRY.get(Component.literal(name).withColor(color.textColor()), livesManager.getFormattedLives(lives), TextUtils.pluralize("life", "lives", lives)));
+            //~}
+        }
+
+        sendCommandFeedbackQuiet(source, text);
+        return 1;
+    }
+
+    public int getLivesFor(CommandSourceStack source, ServerPlayer target) {
+        if (checkBanned(source)) return -1;
+        if (target == null) return -1;
+
+        if (!((IPlayer) target).ls$hasAssignedLives()) {
+            sendCommandFailure(source, ModifiableText.LIVES_UNASSIGNED_OTHER.get(target));
+            return -1;
+        }
+        Integer lives = ((IPlayer) target).ls$getLives();
+        sendCommandFeedbackQuiet(source, ModifiableText.LIVES_ASSIGNED_GET.get(target, livesManager.getFormattedLives(target), TextUtils.pluralize("life", "lives", lives)));
+        return 1;
+    }
+
+    public int reloadLives(CommandSourceStack source) {
+        if (checkBanned(source)) return -1;
+
+        sendCommandFeedback(source, ModifiableText.LIVES_RELOADING.get());
+        currentSeason.reloadAllPlayerTeams();
+        return 1;
+    }
+
+    public int lifeManager(CommandSourceStack source, Collection<ServerPlayer> targets, String timeArgument, boolean setNotGive, boolean reverse, boolean advancedDeath) {
+        //Fix for the cost of using a greedy string on the time argument.
+        if (timeArgument.endsWith(" true")) {
+            timeArgument = timeArgument.replace(" true", "");
+            advancedDeath = true;
+        }
+        if (timeArgument.endsWith(" false")) {
+            timeArgument = timeArgument.replace(" false", "");
+            advancedDeath = false;
+        }
+        Time amount = OtherUtils.parseTimeFromArgument(timeArgument);
+        if (amount == null || !amount.isPresent()) {
+            sendCommandFailure(source, Component.literal(SessionCommand.INVALID_TIME_FORMAT_ERROR));
+            return -1;
+        }
+        if (reverse) amount.multiply(-1);
+
+        return lifeManager(source, targets, amount.getSeconds(), setNotGive, advancedDeath);
+    }
+
+    public int lifeManager(CommandSourceStack source, Collection<ServerPlayer> targets, int amount, boolean setNotGive, boolean advancedDeath) {
+        if (checkBanned(source)) return -1;
+        if (targets == null || targets.isEmpty()) return -1;
+        boolean normalLife = isNormalLife();
+
+        if (setNotGive) {
+
+            if (targets.size() == 1) {
+                sendCommandFeedback(source, ModifiableText.LIVES_SET_SINGLE.get(targets.iterator().next(), livesManager.getFormattedLives(amount)));
+            }
+            else {
+                sendCommandFeedback(source, ModifiableText.LIVES_SET_MULTIPLE.get(livesManager.getFormattedLives(amount), targets.size()));
+            }
+
+            for (ServerPlayer player : targets) {
+                if (!advancedDeath) {
+                    ((IPlayer) player).ls$setLives(amount);
+                }
+                else {
+                    AdvancedDeathsManager.setPlayerLives(player, amount);
+                }
+            }
+        }
+        else {
+
+            String addOrRemove = amount >= 0 ? "Added" : "Removed";
+            String timeOrLives2 = Math.abs(amount)==1?"life":"lives";
+            if (!normalLife) {
+                timeOrLives2 = Time.seconds(Math.abs(amount)).formatLong();
+            }
+            String toOrFrom = amount >= 0 ? "to" : "from";
+
+            if (targets.size() == 1) {
+                if (normalLife) {
+                    sendCommandFeedback(source, ModifiableText.LIVES_CHANGE_SINGLE.get(addOrRemove, Math.abs(amount), timeOrLives2, toOrFrom, targets.iterator().next()));
+                }
+                else {
+                    sendCommandFeedback(source, ModifiableText.LIVES_CHANGE_SINGLE.get(addOrRemove, timeOrLives2, toOrFrom, targets.iterator().next()));
+                }
+            }
+            else {
+                if (normalLife) {
+                    sendCommandFeedback(source, ModifiableText.LIVES_CHANGE_MULTIPLE.get(addOrRemove, Math.abs(amount), timeOrLives2, toOrFrom, targets.size()));
+                }
+                else {
+                    sendCommandFeedback(source, ModifiableText.LIVES_CHANGE_MULTIPLE.get(addOrRemove, timeOrLives2, toOrFrom, targets.size()));
+                }
+            }
+
+            for (ServerPlayer player : targets) {
+                if (!advancedDeath) {
+                    ((IPlayer) player).ls$addLives(amount);
+                }
+                else {
+                    int setAmount = livesManager.getAddLivesResult(player, amount);
+                    AdvancedDeathsManager.setPlayerLives(player, setAmount);
+                }
+            }
+        }
+        if (currentSeason instanceof DoubleLife doubleLife) {
+            targets.forEach(doubleLife::syncSoulboundLives);
+        }
+        sendDeathCountWarning(source);
+        return 1;
+    }
+
+    public int resetLives(CommandSourceStack source, Collection<ServerPlayer> targets) {
+        if (checkBanned(source)) return -1;
+        if (targets == null || targets.isEmpty()) return -1;
+
+        targets.forEach(livesManager::resetPlayerLife);
+
+        if (targets.size() == 1) {
+            sendCommandFeedback(source, ModifiableText.LIVES_RESET_SINGLE.get(targets.iterator().next()));
+        }
+        else {
+            sendCommandFeedback(source, ModifiableText.LIVES_RESET_MULTIPLE.get(targets.size()));
+        }
+        sendDeathCountWarning(source);
+
+        return 1;
+    }
+
+    public int resetAllLives(CommandSourceStack source) {
+        if (checkBanned(source)) return -1;
+
+        livesManager.resetAllPlayerLives();
+        sendCommandFeedback(source, ModifiableText.LIVES_RESET_EVERYONE.get());
+        sendDeathCountWarning(source);
+        return 1;
+    }
+
+    public int assignRandomLives(CommandSourceStack source, Collection<ServerPlayer> players) {
+        if (checkBanned(source)) return -1;
+        if (players == null || players.isEmpty()) return -1;
+
+        if (players.size() == 1) {
+            sendCommandFeedback(source, ModifiableText.LIVES_RANDOMIZE_SINGLE.get(players.iterator().next()));
+        }
+        else {
+            sendCommandFeedback(source, ModifiableText.LIVES_RANDOMIZE_MULTIPLE.get(players.size()));
+        }
+        sendDeathCountWarning(source);
+
+        livesManager.assignRandomLives(new ArrayList<>(players));
+
+        return 1;
+    }
+
+    private void sendDeathCountWarning(CommandSourceStack source) {
+        if (!LifeSeries.isSeason(Seasons.FINAL_LIFE)) return;
+        sendCommandFeedbackQuiet(source, ModifiableText.FINALLIFE_LIVES_DEATHS_WARNING.get());
+    }
+}

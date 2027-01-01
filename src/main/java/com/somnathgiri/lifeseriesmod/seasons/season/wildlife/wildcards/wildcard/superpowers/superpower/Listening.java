@@ -1,0 +1,80 @@
+package com.somnathgiri.lifeseriesmod.seasons.season.wildlife.wildcards.wildcard.superpowers.superpower;
+
+import com.somnathgiri.lifeseriesmod.config.modifiable.ModifiableSound;
+import com.somnathgiri.lifeseriesmod.network.LifeSeriesNetworkHandlerServer;
+import com.somnathgiri.lifeseriesmod.seasons.season.wildlife.wildcards.wildcard.superpowers.Superpowers;
+import com.somnathgiri.lifeseriesmod.seasons.season.wildlife.wildcards.wildcard.superpowers.ToggleableSuperpower;
+import com.somnathgiri.lifeseriesmod.utils.player.PlayerUtils;
+import net.mat0u5.matlib.utils.other.Time;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+public class Listening extends ToggleableSuperpower {
+    public static int COOLDOWN_MILLIS = 1000;
+    public static final double MAX_RANGE = 20;
+    public static List<UUID> listeningPlayers = new ArrayList<>();
+    public Vec3 lookingAt = null;
+    private Time timer = Time.zero();
+
+    public Listening(ServerPlayer player) {
+        super(player);
+    }
+
+    @Override
+    public Superpowers getSuperpower() {
+        return Superpowers.LISTENING;
+    }
+
+    @Override
+    public int deactivateCooldownMillis() {
+        return COOLDOWN_MILLIS;
+    }
+
+    @Override
+    public void tick() {
+        timer.tick();
+        if (!active) return;
+        ServerPlayer player = getPlayer();
+        if (player == null) return;
+        if (timer.isMultipleOf(Time.ticks(5))) {
+            updateLooking();
+        }
+    }
+
+    @Override
+    public void activate() {
+        super.activate();
+        ServerPlayer player = getPlayer();
+        if (player == null) return;
+        ModifiableSound.WILDLIFE_SUPERPOWERS_LISTENING_START.play(player);
+        LifeSeriesNetworkHandlerServer.sendVignette(player, -1);
+        listeningPlayers.add(player.getUUID());
+        updateLooking();
+    }
+
+    @Override
+    public void deactivate() {
+        super.deactivate();
+        ServerPlayer player = getPlayer();
+        if (player == null) return;
+        LifeSeriesNetworkHandlerServer.sendVignette(player, 0);
+        listeningPlayers.remove(player.getUUID());
+        ModifiableSound.WILDLIFE_SUPERPOWERS_LISTENING_END.play(player);
+    }
+
+    public void updateLooking() {
+        ServerPlayer player = getPlayer();
+        if (player == null) return;
+        Entity lookingAtEntity = PlayerUtils.getEntityLookingAt(player, 100);
+        if (lookingAtEntity != null) {
+            lookingAt = lookingAtEntity.position();
+        } else {
+            lookingAt = PlayerUtils.getPosLookingAt(player, 300);
+        }
+    }
+}

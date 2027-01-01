@@ -1,0 +1,106 @@
+package com.somnathgiri.lifeseriesmod.command;
+
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.somnathgiri.lifeseriesmod.command.manager.CustomCommand;
+import com.somnathgiri.lifeseriesmod.seasons.season.wildlife.wildcards.wildcard.trivia.TriviaWildcard;
+import com.somnathgiri.lifeseriesmod.utils.other.OtherUtils;
+import com.somnathgiri.lifeseriesmod.utils.other.TaskScheduler;
+import com.somnathgiri.lifeseriesmod.utils.player.PlayerUtils;
+import com.somnathgiri.lifeseriesmod.utils.versions.VersionControl;
+import net.mat0u5.matlib.utils.other.TextUtils;
+import net.mat0u5.matlib.utils.player.PermissionManager;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+
+public class TestingCommands extends CustomCommand {
+
+    @Override
+    public boolean isAllowed() {
+        return VersionControl.isDevVersion();
+    }
+
+    @Override
+    public Component getBannedText() {
+        return Component.nullToEmpty("This command is only available when playing a dev version.");
+    }
+
+    @Override
+    public void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        if (VersionControl.isDevVersion()) {
+            dispatcher.register(
+                literal("lsdev")
+                    .requires(requireAdmin())
+                    .then(literal("test")
+                        .executes(context -> test(context.getSource()))
+                    )
+                    .then(literal("test1")
+                        .executes(context -> test1(context.getSource()))
+                    )
+                    .then(literal("test2")
+                        .executes(context -> test2(context.getSource()))
+                    )
+                    .then(literal("test3")
+                            .executes(context -> test3(context.getSource()))
+                    )
+                    .then(literal("players")
+                        .then(argument("amount", integerArg())
+                            .executes(context -> spawnPlayers(context.getSource(), IntegerArgumentType.getInteger(context, "amount")))
+                        )
+                    )
+            );
+        }
+
+    }
+
+    public int test(CommandSourceStack source) {
+        if (checkBanned(source)) return -1;
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return -1;
+
+        TaskScheduler.schedulePriorityTask(1, () -> {
+            TriviaWildcard.spawnBotFor(player);
+        });
+
+        return 1;
+    }
+
+    public int test1(CommandSourceStack source) {
+        if (checkBanned(source)) return -1;
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return -1;
+
+
+        return 1;
+    }
+
+    public int test2(CommandSourceStack source) {
+        if (checkBanned(source)) return -1;
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return -1;
+
+        sendCommandFeedbackQuiet(source, Component.nullToEmpty("Test Command 2"));
+        sendCommandFeedbackQuiet(source, TextUtils.format("Test: {}", PlayerUtils.getAllPlayers()));
+
+        return 1;
+    }
+
+    public int test3(CommandSourceStack source) {
+        if (checkBanned(source)) return -1;
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return -1;
+
+        sendCommandFeedbackQuiet(source, Component.nullToEmpty("Test Command 3"));
+
+        return 1;
+    }
+
+    public int spawnPlayers(CommandSourceStack source, int amount) {
+        if (checkBanned(source)) return -1;
+        for (int i = 1; i <= amount; i++) {
+            OtherUtils.executeCommand(TextUtils.formatString("player Test{} spawn in survival", i));
+        }
+        return 1;
+    }
+}

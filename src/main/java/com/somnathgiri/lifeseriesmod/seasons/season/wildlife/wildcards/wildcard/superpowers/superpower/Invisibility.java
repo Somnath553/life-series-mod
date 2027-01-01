@@ -1,0 +1,92 @@
+package com.somnathgiri.lifeseriesmod.seasons.season.wildlife.wildcards.wildcard.superpowers.superpower;
+
+import com.somnathgiri.lifeseriesmod.config.modifiable.ModifiableSound;
+import com.somnathgiri.lifeseriesmod.network.LifeSeriesNetworkHandlerServer;
+import com.somnathgiri.lifeseriesmod.network.packets.simple.SimplePackets;
+import com.somnathgiri.lifeseriesmod.seasons.season.wildlife.WildLifeConfig;
+import com.somnathgiri.lifeseriesmod.seasons.season.wildlife.wildcards.wildcard.superpowers.Superpowers;
+import com.somnathgiri.lifeseriesmod.seasons.season.wildlife.wildcards.wildcard.superpowers.ToggleableSuperpower;
+import com.somnathgiri.lifeseriesmod.utils.interfaces.IPlayer;
+import net.mat0u5.matlib.config.entry.ConfigRef;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+
+public class Invisibility extends ToggleableSuperpower {
+    public static final ConfigRef<Boolean> SHOW_PARTICLES = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_SUPERPOWERS_INVISIBILITY_SHOW_PARTICLES);
+    public static final ConfigRef<Boolean> DAMAGE_CANCELS = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_SUPERPOWERS_INVISIBILITY_DAMAGE_CANCELS);
+    public static final ConfigRef<Boolean> ATTACK_CANCELS = ConfigRef.of(() -> WildLifeConfig.get().WILDCARD_SUPERPOWERS_INVISIBILITY_ATTACK_CANCELS);
+    public static int COOLDOWN_MILLIS = 1000;
+    public Invisibility(ServerPlayer player) {
+        super(player);
+    }
+
+    @Override
+    public Superpowers getSuperpower() {
+        return Superpowers.INVISIBILITY;
+    }
+
+    @Override
+    public int deactivateCooldownMillis() {
+        return COOLDOWN_MILLIS;
+    }
+
+    @Override
+    public void tick() {
+        if (!active) return;
+        ServerPlayer player = getPlayer();
+        if (player == null) return;
+        MobEffectInstance invis = new MobEffectInstance(MobEffects.INVISIBILITY, 219, 0, false, false, false);
+        player.addEffect(invis);
+    }
+
+    @Override
+    public void activate() {
+        super.activate();
+        ServerPlayer player = getPlayer();
+        if (player == null) return;
+        ServerLevel playerLevel = ((IPlayer) player).ls$getServerLevel();
+
+        playerLevel.sendParticles(
+                ParticleTypes.SMOKE,
+                player.getX(), player.getY()+0.9, player.getZ(),
+                40, 0.3, 0.5, 0.3, 0
+        );
+
+        ModifiableSound.WILDLIFE_SUPERPOWERS_INVISIBILITY_START.playFromWorld(playerLevel, player.getX(), player.getY(), player.getZ(), SoundSource.MASTER, 1, 1);
+        sendInvisibilityPacket();
+        SimplePackets.POWER_INVISIBILITY_PARTICLES.sendToAllClients(SHOW_PARTICLES.get());
+    }
+
+    @Override
+    public void deactivate() {
+        super.deactivate();
+        ServerPlayer player = getPlayer();
+        if (player == null) return;
+        ModifiableSound.WILDLIFE_SUPERPOWERS_INVISIBILITY_END.playFromWorld(((IPlayer) player).ls$getServerLevel(), player.getX(), player.getY(), player.getZ(), SoundSource.MASTER, 1, 1);
+        LifeSeriesNetworkHandlerServer.sendPlayerInvisible(player.getUUID(), 0);
+        player.removeEffect(MobEffects.INVISIBILITY);
+    }
+
+    public void sendInvisibilityPacket() {
+        if (!this.active) return;
+        ServerPlayer player = getPlayer();
+        if (player == null) return;
+        LifeSeriesNetworkHandlerServer.sendPlayerInvisible(player.getUUID(), -1);
+    }
+
+    public void onTakeDamage() {
+        if (DAMAGE_CANCELS.get()) {
+            deactivate();
+        }
+    }
+
+    public void onAttack() {
+        if (ATTACK_CANCELS.get()) {
+            deactivate();
+        }
+    }
+}

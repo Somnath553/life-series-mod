@@ -1,0 +1,22 @@
+{
+  "type": "life_series_mod:in_between",
+  "generator": {
+    "type": "minecraft:flat",
+    "settings": {
+      "biome": "life_series_mod:in_between",
+      "features": false,
+      "lakes": false,
+      "layers": [
+        {
+          "height": 99,
+          "block": "minecraft:air"
+        },
+        {
+          "height": 1,
+          "block": "minecraft:barrier"
+        }
+      ],
+      "structure_overrides": []
+    }
+  }
+}

@@ -1,0 +1,94 @@
+package com.somnathgiri.lifeseriesmod.seasons.season.doublelife;
+
+import com.somnathgiri.lifeseriesmod.config.modifiable.ModifiableText;
+import com.somnathgiri.lifeseriesmod.seasons.util.LivesManager;
+import com.somnathgiri.lifeseriesmod.utils.interfaces.IPlayer;
+import com.somnathgiri.lifeseriesmod.utils.other.TaskScheduler;
+import com.somnathgiri.lifeseriesmod.utils.player.PlayerUtils;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+
+import java.util.*;
+
+import static com.somnathgiri.lifeseriesmod.LifeSeries.currentSeason;
+
+public class DoubleLifeLivesManager extends LivesManager {
+
+    @Override
+    public void resetPlayerLife(ServerPlayer player) {
+        super.resetPlayerLife(player);
+        if (currentSeason instanceof DoubleLife doubleLife) {
+            doubleLife.syncSoulboundLives(player);
+        }
+    }
+
+
+    @Override
+    public void receiveLifeFromOtherPlayer(Component playerName, ServerPlayer target, boolean isRevive) {
+        super.receiveLifeFromOtherPlayer(playerName, target, isRevive);
+        if (currentSeason instanceof DoubleLife doubleLife) {
+            doubleLife.syncSoulboundLives(target);
+        }
+    }
+
+    @Override
+    public Map<ServerPlayer, Integer> getFinalRandomLives(List<ServerPlayer> players) {
+        if (!(currentSeason instanceof DoubleLife doubleLife) || !doubleLife.SOULBOUND_LIVES.get()) return super.getFinalRandomLives(players);
+
+        Map<UUID, Integer> livesUUID = new HashMap<>();
+        Map<ServerPlayer, Integer> lives = new HashMap<>();
+        for (ServerPlayer player : players) {
+            int randomLives = getRandomLife();
+
+            ServerPlayer soulmate = doubleLife.getSoulmate(player);
+            if (soulmate != null) {
+                if (((IPlayer) soulmate).ls$hasAssignedLives()) {
+                    randomLives = ((IPlayer)soulmate).ls$getLives();
+                }
+                if (livesUUID.containsKey(soulmate.getUUID())) {
+                    randomLives = livesUUID.get(soulmate.getUUID());
+                }
+            }
+
+            livesUUID.put(player.getUUID(), randomLives);
+            lives.put(player, randomLives);
+        }
+        return lives;
+    }
+
+    private final List<UUID> lastShownDeathTitles = new ArrayList<>();
+    @Override
+    public void showDeathTitle(ServerPlayer player) {
+        if (currentSeason instanceof DoubleLife doubleLife && doubleLife.isSoulmateOnline(player)) {
+            ServerPlayer soulmate = doubleLife.getSoulmate(player);
+            if (soulmate != null && doubleLife.SOULBOUND_LIVES.get()) {
+                if (!lastShownDeathTitles.contains(player.getUUID())) {
+                    lastShownDeathTitles.add(player.getUUID());
+                    lastShownDeathTitles.add(soulmate.getUUID());
+                    if (SHOW_DEATH_TITLE.get()) {
+                        PlayerUtils.sendTitleWithSubtitleToPlayers(PlayerUtils.getAllPlayers(), ModifiableText.DOUBLELIFE_FINAL_DEATH_TITLE.get(player, soulmate), ModifiableText.DOUBLELIFE_FINAL_DEATH_TITLE_SUBTITLE.get(), 20, 80, 20);
+                    }
+                    Component deathMessage = ModifiableText.DOUBLELIFE_FINAL_DEATH.get(player, soulmate);
+                    if (!deathMessage.getString().isEmpty()) {
+                        if (SHOW_LIFE_DIFF.get()) {
+                            TaskScheduler.schedulePriorityTask(1, () -> {
+                                PlayerUtils.broadcastMessage(deathMessage);
+                            });
+                        }
+                        else {
+                            PlayerUtils.broadcastMessage(deathMessage);
+                        }
+                    }
+                    TaskScheduler.schedulePriorityTask(2, () -> {
+                        lastShownDeathTitles.remove(player.getUUID());
+                        lastShownDeathTitles.remove(soulmate.getUUID());
+                    });
+                }
+                return;
+            }
+        }
+
+
+        super.showDeathTitle(player);
+    }
+}

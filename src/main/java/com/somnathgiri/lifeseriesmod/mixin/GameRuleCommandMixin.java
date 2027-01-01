@@ -1,0 +1,51 @@
+package com.somnathgiri.lifeseriesmod.mixin;
+
+import com.mojang.brigadier.context.CommandContext;
+import dev.kikugie.fletching_table.annotation.MixinEnvironment;
+import com.somnathgiri.lifeseriesmod.LifeSeries;
+import com.somnathgiri.lifeseriesmod.seasons.util.SeasonChanger;
+import com.somnathgiri.lifeseriesmod.utils.other.OtherUtils;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.commands.GameRuleCommand;
+import net.minecraft.world.level.gamerules.GameRules;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+import static com.somnathgiri.lifeseriesmod.LifeSeries.seasonConfig;
+
+//? if > 1.21.9
+import net.minecraft.world.level.gamerules.GameRule;
+
+@Mixin(value = GameRuleCommand.class, priority = 1)
+@MixinEnvironment(type = MixinEnvironment.Env.MAIN)
+public class GameRuleCommandMixin {
+    @Inject(method = "setRule", at = @At("TAIL"))
+    //? if <= 1.21.9 {
+    /*private static <T extends GameRules.Value<T>> void onChanged(CommandContext<CommandSourceStack> commandContext, GameRules.Key<T> key, CallbackInfoReturnable<Integer> cir) {
+    *///?} else {
+    private static <T> void onChanged(CommandContext<CommandSourceStack> commandContext, GameRule<T> key, CallbackInfoReturnable<Integer> cir) {
+    //?}
+        MinecraftServer server = commandContext.getSource().getServer();
+        boolean reload = false;
+        if (key.equals(GameRules.KEEP_INVENTORY)) {
+            seasonConfig.setSilently(seasonConfig.KEEP_INVENTORY, OtherUtils.getBooleanGameRule(server.overworld(), GameRules.KEEP_INVENTORY));
+            reload = true;
+        }
+        if (key.equals(GameRules.SHOW_ADVANCEMENT_MESSAGES)) {
+            seasonConfig.setSilently(seasonConfig.SHOW_ADVANCEMENTS, OtherUtils.getBooleanGameRule(server.overworld(), GameRules.SHOW_ADVANCEMENT_MESSAGES));
+            reload = true;
+        }
+        //? if >= 1.21.6 {
+        if (key.equals(GameRules.LOCATOR_BAR)) {
+            seasonConfig.setSilently(seasonConfig.LOCATOR_BAR, OtherUtils.getBooleanGameRule(server.overworld(), GameRules.LOCATOR_BAR));
+            reload = true;
+        }
+        //?}
+        if (reload && !LifeSeries.modDisabled()) {
+            SeasonChanger.reloadConfig();
+        }
+    }
+}

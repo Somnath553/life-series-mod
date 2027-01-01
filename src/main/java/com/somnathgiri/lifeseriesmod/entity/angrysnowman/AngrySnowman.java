@@ -1,0 +1,89 @@
+package com.somnathgiri.lifeseriesmod.entity.angrysnowman;
+
+import com.somnathgiri.lifeseriesmod.config.modifiable.ModifiableSound;
+import com.somnathgiri.lifeseriesmod.utils.other.IdentifierHelper;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
+import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
+import net.minecraft.world.entity.ai.goal.RangedAttackGoal;
+import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
+import net.minecraft.world.entity.animal.golem.SnowGolem;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Random;
+
+import static com.somnathgiri.lifeseriesmod.LifeSeries.livesManager;
+
+public class AngrySnowman extends SnowGolem {
+    public static final Identifier ID = IdentifierHelper.lifeseries("angrysnowman");
+    public static Random rnd = new Random();
+
+    public int calmDuration;
+
+    public AngrySnowman(EntityType<? extends SnowGolem> entityType, Level level) {
+        super(entityType, level);
+        calmDuration = rnd.nextInt(50);
+    }
+
+    protected void registerGoals() {
+        this.goalSelector.addGoal(1, new RangedAttackGoal(this, (double)1.25F, 80, 20.0F));
+        this.goalSelector.addGoal(2, new WaterAvoidingRandomStrollGoal(this, (double)1.0F, 1.0000001E-5F));
+        this.goalSelector.addGoal(3, new LookAtPlayerGoal(this, Player.class, 6.0F));
+        this.goalSelector.addGoal(4, new RandomLookAroundGoal(this));
+    }
+
+    public static AttributeSupplier.Builder createAttributes() {
+        return Mob.createMobAttributes()
+                .add(Attributes.MAX_HEALTH, (double)20.0F)
+                .add(Attributes.MOVEMENT_SPEED, (double)0.2F)
+                .add(Attributes.ATTACK_KNOCKBACK, (double)1F)
+                .add(Attributes.ATTACK_DAMAGE, 1);
+    }
+
+    private long ticks = 0;
+    public void tick() {
+        super.tick();
+        if (this.level().isClientSide()) return;
+        this.setPumpkin(false);
+        ticks++;
+        if (ticks >= calmDuration && (ticks == calmDuration || ticks % 20 == 0)) {
+            ServerPlayer closestPlayer = null;
+            double closestDistance = 100000;
+            for (ServerPlayer player : livesManager.getAlivePlayers()) {
+                if (player.isSpectator()) continue;
+                if (player.isCreative()) continue;
+
+                double distance = this.distanceTo(player);
+                if (distance < closestDistance && distance < 30) {
+                    closestPlayer = player;
+                    closestDistance = distance;
+                }
+            }
+            this.setTarget(closestPlayer);
+        }
+    }
+
+    @Nullable
+    protected SoundEvent getAmbientSound() {
+        return ModifiableSound.NICELIFE_SNOWMAN_GROWL.get().orElse(null);
+    }
+
+    @Nullable
+    protected SoundEvent getHurtSound(DamageSource damageSource) {
+        return ModifiableSound.NICELIFE_SNOWMAN_HIT.get().orElse(null);
+    }
+
+    @Nullable
+    protected SoundEvent getDeathSound() {
+        return ModifiableSound.NICELIFE_SNOWMAN_HIT.get().orElse(null);
+    }
+}

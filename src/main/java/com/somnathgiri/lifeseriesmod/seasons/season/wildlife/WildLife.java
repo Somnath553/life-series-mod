@@ -1,0 +1,425 @@
+package com.somnathgiri.lifeseriesmod.seasons.season.wildlife;
+
+import com.somnathgiri.lifeseriesmod.LifeSeries;
+import com.somnathgiri.lifeseriesmod.config.SeasonConfig;
+import com.somnathgiri.lifeseriesmod.config.modifiable.ModifiableText;
+import com.somnathgiri.lifeseriesmod.entity.snail.Snail;
+import com.somnathgiri.lifeseriesmod.entity.triviabot.server.trivia.TriviaHandler;
+import com.somnathgiri.lifeseriesmod.entity.triviabot.server.trivia.WildLifeTriviaHandler;
+import com.somnathgiri.lifeseriesmod.seasons.season.Season;
+import com.somnathgiri.lifeseriesmod.seasons.season.Seasons;
+import com.somnathgiri.lifeseriesmod.seasons.season.wildlife.wildcards.WildcardManager;
+import com.somnathgiri.lifeseriesmod.seasons.season.wildlife.wildcards.wildcard.*;
+import com.somnathgiri.lifeseriesmod.seasons.season.wildlife.wildcards.wildcard.snails.PreBuiltSnailSkins;
+import com.somnathgiri.lifeseriesmod.seasons.season.wildlife.wildcards.wildcard.snails.Snails;
+import com.somnathgiri.lifeseriesmod.seasons.season.wildlife.wildcards.wildcard.superpowers.Superpower;
+import com.somnathgiri.lifeseriesmod.seasons.season.wildlife.wildcards.wildcard.superpowers.Superpowers;
+import com.somnathgiri.lifeseriesmod.seasons.season.wildlife.wildcards.wildcard.superpowers.SuperpowersWildcard;
+import com.somnathgiri.lifeseriesmod.seasons.season.wildlife.wildcards.wildcard.superpowers.superpower.*;
+import com.somnathgiri.lifeseriesmod.seasons.season.wildlife.wildcards.wildcard.trivia.TriviaWildcard;
+import com.somnathgiri.lifeseriesmod.seasons.session.SessionAction;
+import com.somnathgiri.lifeseriesmod.seasons.util.LivesManager;
+import com.somnathgiri.lifeseriesmod.utils.interfaces.IPlayer;
+import com.somnathgiri.lifeseriesmod.utils.player.PlayerUtils;
+import net.mat0u5.matlib.events.EventResult;
+import net.mat0u5.matlib.utils.other.Time;
+import net.mat0u5.matlib.utils.player.AttributeUtils;
+import net.mat0u5.matlib.utils.player.PermissionManager;
+import net.mat0u5.matlib.utils.player.ScoreboardUtils;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.boss.wither.WitherBoss;
+import net.minecraft.world.entity.monster.warden.Warden;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.EntityHitResult;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static com.somnathgiri.lifeseriesmod.LifeSeries.currentSession;
+import net.mat0u5.matlib.utils.player.*;
+
+//? if >= 1.21.2 {
+import net.minecraft.server.level.ServerLevel;
+//?}
+
+public class WildLife extends Season {
+    @Override
+    public Seasons getSeason() {
+        return Seasons.WILD_LIFE;
+    }
+
+    @Override
+    public SeasonConfig createConfig() {
+        Snails.loadConfig();
+        return new WildLifeConfig();
+    }
+
+    @Override
+    public void onConfigFilesReset() {
+        TriviaWildcard.clearUsedQuestionConfigs();
+    }
+
+    @Override
+    public LivesManager createLivesManager() {
+        return new WildLifeLivesManager();
+    }
+
+    @Override
+    public void initialize() {
+        super.initialize();
+        Snails.loadConfig();
+        Snails.loadSnailNames();
+        WildLifeTriviaHandler.initializeItemSpawner();
+        PreBuiltSnailSkins.initialize();
+    }
+
+    @Override
+    public void switchOutOfSeason(Seasons changedTo) {
+        super.switchOutOfSeason(changedTo);
+        Snails.killAllSnails();
+        TriviaWildcard.killAllTriviaSnails();
+        TriviaWildcard.killAllBots();
+        //? if > 1.20.3 {
+        PlayerUtils.getAllPlayers().forEach(player -> SizeShifting.setPlayerSize(player, 1));
+        //?}
+    }
+
+    @Override
+    public void onPlayerJoin(ServerPlayer player) {
+        super.onPlayerJoin(player);
+        WildcardManager.onPlayerJoin(player);
+    }
+
+    @Override
+    public void onPlayerFinishJoining(ServerPlayer player, boolean showMessages) {
+        super.onPlayerFinishJoining(player, showMessages);
+        WildcardManager.onPlayerFinishJoining(player);
+    }
+
+    @Override
+    public boolean isAllowedToAttack(ServerPlayer attacker, ServerPlayer victim, boolean allowSelfDefense) {
+        if (Necromancy.isRessurectedPlayer(victim) || Necromancy.isRessurectedPlayer(attacker)) {
+            return true;
+        }
+        return super.isAllowedToAttack(attacker, victim, allowSelfDefense);
+    }
+
+    @Override
+    public void onPlayerKilledByPlayer(ServerPlayer victim, ServerPlayer killer) {
+        boolean wasAllowedToAttack = isAllowedToAttack(killer, victim, false);
+        boolean wasBoogeyCure = boogeymanManager.isBoogeymanThatCanBeCured(killer, victim);
+        super.onPlayerKilledByPlayer(victim, killer);
+        if (((IPlayer) victim).ls$isOnAtLeastLives(4, false) && wasAllowedToAttack && !wasBoogeyCure) {
+            if (Necromancy.isRessurectedPlayer(killer)) {
+                if (WildLifeConfig.get().WILDCARD_SUPERPOWERS_ZOMBIES_REVIVE_BY_KILLING_DARK_GREEN.get()) {
+                    Integer currentLives = ((IPlayer)killer).ls$getLives();
+                    if (currentLives == null) currentLives = 0;
+                    int lives = currentLives + 1;
+                    if (lives <= 0) {
+                        if (!livesManager.LIVES_SYSTEM_DISABLED.get()) ScoreboardUtils.setScore(killer.getScoreboardName(), LivesManager.SCOREBOARD_NAME, lives);
+                    }
+                    else {
+                        broadcastLifeGain(killer, victim);
+                        ((IPlayer) killer).ls$addLife();
+                    }
+                }
+            }
+        }
+    }
+
+    @Override
+    public boolean shouldBeInSpectator(ServerPlayer player) {
+        if (!PermissionManager.isAdmin(player)) {
+            if (((IPlayer) player).ls$hasAssignedLives() && ((IPlayer) player).ls$isDead() && !Necromancy.isRessurectedPlayer(player)) {
+                return true;
+            }
+            if (((IPlayer) player).ls$isWatcher()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+
+
+    @Override
+    public void tickSessionOn(MinecraftServer server) {
+        super.tickSessionOn(server);
+        WildcardManager.tickSessionOn();
+    }
+
+    @Override
+    public void tick(MinecraftServer server) {
+        super.tick(server);
+        WildcardManager.tick();
+    }
+
+    @Override
+    public boolean sessionStart() {
+        super.sessionStart();
+        WildcardManager.onSessionStart();
+        return true;
+    }
+
+    @Override
+    public void addSessionActions() {
+        super.addSessionActions();
+        currentSession.addSessionActionIfTime(
+                new SessionAction.Invisible(Time.minutes(WildcardManager.ACTIVATE_WILDCARD_MINUTE.get()-2), "Wildcard activate 2 minute warning") {
+                    @Override
+                    public void trigger() {
+                        if (WildcardManager.activeWildcards.isEmpty()) {
+                            PlayerUtils.broadcastMessage(ModifiableText.WILDLIFE_WILDCARD_WARNING_2MIN.get());
+                        }
+                    }
+                }
+        );
+        currentSession.addSessionAction(
+                new SessionAction(Time.minutes(WildcardManager.ACTIVATE_WILDCARD_MINUTE.get()), ModifiableText.SESSION_ACTION_WILDCARD.getString()) {
+                    @Override
+                    public void trigger() {
+                        if (WildcardManager.activeWildcards.isEmpty()) {
+                            WildcardManager.activateWildcards();
+                        }
+                    }
+                }
+        );
+    }
+
+    @Override
+    public void sessionEnd() {
+        WildcardManager.onSessionEnd();
+        super.sessionEnd();
+    }
+
+    @Override
+    public void reload() {
+        super.reload();
+        Hunger.SWITCH_DELAY = 20 * WildLifeConfig.get().WILDCARD_HUNGER_RANDOMIZE_INTERVAL.get();
+        Hunger.newNonEdibleItems(WildLifeConfig.get().WILDCARD_HUNGER_NON_EDIBLE_ITEMS.get());
+
+        Snails.SNAILS_PER_PLAYER = Math.max(1, WildLifeConfig.get().WILDCARD_SNAILS_PER_PLAYER.get());
+
+        TimeDilation.MIN_TICK_RATE = (float) (20.0 * WildLifeConfig.get().WILDCARD_TIMEDILATION_MIN_SPEED.get());
+        TimeDilation.MAX_TICK_RATE = (float) (20.0 * WildLifeConfig.get().WILDCARD_TIMEDILATION_MAX_SPEED.get());
+        TimeDilation.MIN_PLAYER_MSPT = (float) (50.0 / WildLifeConfig.get().WILDCARD_TIMEDILATION_PLAYER_MAX_SPEED.get());
+
+        MobSwap.MAX_DELAY = 20 * WildLifeConfig.get().WILDCARD_MOBSWAP_START_SPAWN_DELAY.get();
+        MobSwap.MIN_DELAY = 20 * WildLifeConfig.get().WILDCARD_MOBSWAP_END_SPAWN_DELAY.get();
+
+        SuperpowersWildcard.setBlacklist(WildLifeConfig.get().WILDCARD_SUPERPOWERS_POWER_BLACKLIST.get());
+        Callback.setBlacklist(WildLifeConfig.get().WILDCARD_CALLBACK_WILDCARDS_BLACKLIST.get());
+        Callback.INITIAL_ACTIVATION_INTERVAL = 20 * WildLifeConfig.get().WILDCARD_CALLBACK_INITIAL_ACTIVATION_INTERVAL.get();
+        Callback.INITIAL_DEACTIVATION_INTERVAL = (int)(30*20 * ((double)Callback.INITIAL_ACTIVATION_INTERVAL / (double)Callback.INITIAL_ACTIVATION_INTERVAL_DEFAULT));
+
+        TimeControl.COOLDOWN_MILLIS = 1000 * WildLifeConfig.get().SUPERPOWER_COOLDOWN_TIME_CONTROL.get();
+        CreakingPower.COOLDOWN_MILLIS = 1000 * WildLifeConfig.get().SUPERPOWER_COOLDOWN_CREAKING.get();
+        WindCharge.COOLDOWN_MILLIS = 1000 * WildLifeConfig.get().SUPERPOWER_COOLDOWN_WIND_CHARGE.get();
+        AstralProjection.COOLDOWN_MILLIS = 1000 * WildLifeConfig.get().SUPERPOWER_COOLDOWN_ASTRAL_PROJECTION.get();
+        SuperPunch.COOLDOWN_MILLIS = 1000 * WildLifeConfig.get().SUPERPOWER_COOLDOWN_SUPER_PUNCH.get();
+        Mimicry.COOLDOWN_MILLIS = 1000 * WildLifeConfig.get().SUPERPOWER_COOLDOWN_MIMICRY.get();
+        Teleportation.COOLDOWN_MILLIS = 1000 * WildLifeConfig.get().SUPERPOWER_COOLDOWN_TELEPORTATION.get();
+        Listening.COOLDOWN_MILLIS = 1000 * WildLifeConfig.get().SUPERPOWER_COOLDOWN_LISTENING.get();
+        ShadowPlay.COOLDOWN_MILLIS = 1000 * WildLifeConfig.get().SUPERPOWER_COOLDOWN_SHADOW_PLAY.get();
+        Flight.COOLDOWN_MILLIS = 1000 * WildLifeConfig.get().SUPERPOWER_COOLDOWN_FLIGHT.get();
+        PlayerDisguise.COOLDOWN_MILLIS = 1000 * WildLifeConfig.get().SUPERPOWER_COOLDOWN_PLAYER_DISGUISE.get();
+        AnimalDisguise.COOLDOWN_MILLIS = 1000 * WildLifeConfig.get().SUPERPOWER_COOLDOWN_ANIMAL_DISGUISE.get();
+        TripleJump.COOLDOWN_MILLIS = 1000 * WildLifeConfig.get().SUPERPOWER_COOLDOWN_TRIPLE_JUMP.get();
+        Invisibility.COOLDOWN_MILLIS = 1000 * WildLifeConfig.get().SUPERPOWER_COOLDOWN_INVISIBILITY.get();
+        Superspeed.COOLDOWN_MILLIS = 1000 * WildLifeConfig.get().SUPERPOWER_COOLDOWN_SUPERSPEED.get();
+        Necromancy.COOLDOWN_MILLIS = 1000 * WildLifeConfig.get().SUPERPOWER_COOLDOWN_NECROMANCY.get();
+
+        TimeControl.TARGET_TICK_RATE = Math.max(1, WildLifeConfig.get().WILDCARD_SUPERPOWERS_TIME_DILATION_TICK_RATE.get());
+        ShadowPlay.BLIND_TIME = 20 * WildLifeConfig.get().WILDCARD_SUPERPOWERS_SHADOW_PLAY_BLIND_TIME.get();
+        TriviaHandler.guiType = WildLifeConfig.get().WILDCARD_TRIVIA_GUI_TYPE.get();
+
+        Snails.loadConfig();
+        Snails.loadSnailNames();
+        Snails.reloadSnails();
+        TriviaWildcard.reload();
+    }
+
+    @Override
+    public EventResult modifyEntityDrops(LivingEntity entity, DamageSource damageSource) {
+        EventResult original = super.modifyEntityDrops(entity, damageSource);
+        if (damageSource.getDirectEntity() instanceof Player) {
+            if (entity instanceof Warden || entity instanceof WitherBoss || entity instanceof EnderDragon) {
+                //? if <= 1.21 {
+                /*entity.spawnAtLocation(Items.TOTEM_OF_UNDYING.getDefaultInstance());
+                 *///?} else {
+                entity.spawnAtLocation((ServerLevel) entity.level(), Items.TOTEM_OF_UNDYING.getDefaultInstance());
+                //?}
+            }
+        }
+        return original;
+    }
+
+    @Override
+    public boolean modifyKeepInventory(ServerPlayer player, boolean originalKeepInventory) {
+        if (Necromancy.isRessurectedPlayer(player)) {
+            return WildLifeConfig.get().WILDCARD_SUPERPOWERS_ZOMBIES_KEEP_INVENTORY.get();
+        }
+        return super.modifyKeepInventory(player, originalKeepInventory);
+    }
+
+    @Override
+    public void onPlayerDeath(ServerPlayer player, DamageSource source) {
+        Necromancy.onPlayerDeath(player);
+        if (SuperpowersWildcard.hasActivatedPower(player, Superpowers.CREAKING)) {
+            if (SuperpowersWildcard.getSuperpowerInstance(player) instanceof CreakingPower creakingPower) {
+                creakingPower.deactivate();
+                reloadPlayerTeam(player);
+            }
+        }
+
+        super.onPlayerDeath(player, source);
+
+        WildLifeTriviaHandler.cursedGigantificationPlayers.remove(player.getUUID());
+        WildLifeTriviaHandler.cursedHeartPlayers.remove(player.getUUID());
+        PlayerUtils.resetMaxPlayerHealthIfNecessary(player);
+
+        WildLifeTriviaHandler.cursedMoonJumpPlayers.remove(player.getUUID());
+        AttributeUtils.JUMP_STRENGTH.of(player).reset();
+
+        Superpower power = SuperpowersWildcard.getSuperpowerInstance(player);
+        if (power != null) {
+            power.deactivate();
+        }
+    }
+
+    @Override
+    public void onPlayerDisconnect(ServerPlayer player) {
+        super.onPlayerDisconnect(player);
+
+        Superpower power = SuperpowersWildcard.getSuperpowerInstance(player);
+        if (power != null) {
+            power.deactivate();
+        }
+    }
+
+    @Override
+    public String getTeamForPlayer(ServerPlayer player) {
+        String team = super.getTeamForPlayer(player);
+
+        if (SuperpowersWildcard.hasActivatedPower(player, Superpowers.CREAKING)) {
+            return "creaking_"+player.getScoreboardName();
+        }
+        if (Necromancy.isRessurectedPlayer(player) && !player.isSpectator()) {
+            return "zombie";
+        }
+
+        return team;
+    }
+
+    @Override
+    public void onPlayerDamage(ServerPlayer player, DamageSource source, float amount) {
+        super.onPlayerDamage(player, source, amount);
+        if (LifeSeries.isClientOrDisabled()) return;
+        if (SuperpowersWildcard.hasActivatedPower(player, Superpowers.PLAYER_DISGUISE)) {
+            if (SuperpowersWildcard.getSuperpowerInstance(player) instanceof PlayerDisguise power) {
+                power.onTakeDamage();
+            }
+        }
+        if (SuperpowersWildcard.hasActivatedPower(player, Superpowers.ANIMAL_DISGUISE)) {
+            if (SuperpowersWildcard.getSuperpowerInstance(player) instanceof AnimalDisguise power) {
+                power.onTakeDamage();
+            }
+        }
+        if (SuperpowersWildcard.hasActivatedPower(player, Superpowers.INVISIBILITY)) {
+            if (SuperpowersWildcard.getSuperpowerInstance(player) instanceof Invisibility power) {
+                power.onTakeDamage();
+            }
+        }
+        Entity sourceEntity = source.getEntity();
+        if (sourceEntity != null && SuperpowersWildcard.hasActivatedPower(player, Superpowers.SUPER_PUNCH)) {
+            //? if <= 1.21 {
+            /*sourceEntity.hurt(player.damageSources().thorns(player), (float) (double) SuperPunch.THORNS_DAMAGE.get());
+             *///?} else {
+            sourceEntity.hurtServer(((IPlayer) player).ls$getServerLevel(), player.damageSources().thorns(player), (float) (double) SuperPunch.THORNS_DAMAGE.get());
+            //?}
+        }
+    }
+
+    @Override
+    public EventResult onPrePlayerDamage(ServerPlayer player, DamageSource source, float amount) {
+        EventResult original = super.onPrePlayerDamage(player, source, amount);
+        if (source.is(DamageTypes.FALL) ||source.is(DamageTypes.STALAGMITE) || source.is(DamageTypes.FLY_INTO_WALL)) {
+            if (SuperpowersWildcard.hasActivePower(player, Superpowers.FLIGHT)) {
+                if (SuperpowersWildcard.getSuperpowerInstance(player) instanceof Flight power) {
+                    if (power.isLaunchedUp) {
+                        if (!source.is(DamageTypes.FLY_INTO_WALL)) power.isLaunchedUp = false;
+                        return EventResult.DENY;
+                    }
+                }
+            }
+            if (SuperpowersWildcard.hasActivatedPower(player, Superpowers.TRIPLE_JUMP)) {
+                if (SuperpowersWildcard.getSuperpowerInstance(player) instanceof TripleJump power) {
+                    if (power.isInAir) {
+                        power.isInAir = false;
+                        return EventResult.DENY;
+                    }
+                }
+            }
+            if (SuperpowersWildcard.hasActivatedPower(player, Superpowers.SUPER_PUNCH) && player.isPassenger()) {
+                if (player.getVehicle() instanceof ServerPlayer) {
+                    return EventResult.DENY;
+                }
+            }
+        }
+        return original;
+    }
+
+    @Override
+    public void onRightClickEntity(ServerPlayer player, Level level, InteractionHand hand, Entity entity, EntityHitResult hitResult) {
+        if (SuperpowersWildcard.hasActivatedPower(player, Superpowers.SUPER_PUNCH)) {
+            if (SuperpowersWildcard.getSuperpowerInstance(player) instanceof SuperPunch power) {
+                power.tryRideEntity(entity);
+            }
+        }
+    }
+
+    @Override
+    public void onAttackEntity(ServerPlayer player, Level level, Entity entity) {
+        super.onAttackEntity(player, level, entity);
+        if (SuperpowersWildcard.hasActivatedPower(player, Superpowers.INVISIBILITY)) {
+            if (SuperpowersWildcard.getSuperpowerInstance(player) instanceof Invisibility power) {
+                power.onAttack();
+            }
+        }
+    }
+
+    @Override
+    public void onUpdatedInventory(ServerPlayer player, Inventory inventory) {
+        super.onUpdatedInventory(player, inventory);
+        Hunger.updateInventory(player);
+    }
+    @Override
+    public void onPlayerRespawn(ServerPlayer player) {
+        super.onPlayerRespawn(player);
+        if (!Snails.snails.isEmpty() && Snails.canHaveSnail(player)) {
+            List<Snail> snails = Snails.snails.get(player.getUUID());
+            if (snails == null) return;
+            for (Snail snail : new ArrayList<>(snails)) {
+                if (snail != null && player.distanceTo(snail) <= 15) {
+                    snail.serverData.despawn();
+                    Snails.spawnSnailFor(player);
+                }
+            }
+        }
+    }
+
+    @Override
+    public void usernameChanged(ServerPlayer player) {
+        Snails.reloadSnails();
+    }
+}

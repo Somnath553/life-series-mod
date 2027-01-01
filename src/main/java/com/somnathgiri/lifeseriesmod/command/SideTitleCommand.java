@@ -1,0 +1,82 @@
+package com.somnathgiri.lifeseriesmod.command;
+
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.somnathgiri.lifeseriesmod.command.manager.CustomCommand;
+import com.somnathgiri.lifeseriesmod.config.modifiable.ModifiableText;
+import com.somnathgiri.lifeseriesmod.network.LifeSeriesNetworkHandlerServer;
+import net.mat0u5.matlib.utils.player.PermissionManager;
+import net.minecraft.commands.CommandBuildContext;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.arguments.ComponentArgument;
+import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentUtils;
+import net.minecraft.server.level.ServerPlayer;
+
+import java.util.Collection;
+
+//? if >= 26.1
+import net.minecraft.network.chat.ResolutionContext;
+
+public class SideTitleCommand extends CustomCommand {
+    @Override
+    public boolean isAllowed() {
+        return true;
+    }
+
+    @Override
+    public Component getBannedText() {
+        return Component.empty();
+    }
+
+    @Override
+    public void register(CommandDispatcher<CommandSourceStack> dispatcher) {}
+
+    @Override
+    public void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext registryAccess) {
+        dispatcher.register(
+            literal("title")
+                .requires(requireAdmin())
+                .then(argument("targets", EntityArgument.players())
+                        .then(literal("side")
+                                //? if <= 1.20.3 || >= 26.4{
+                                .then(argument("title", ComponentArgument.textComponent())
+                                //?} else {
+                                /*.then(argument("title", ComponentArgument.textComponent(registryAccess))
+                                *///?}
+                                        .executes(context -> executeTitle(
+                                                context.getSource(),
+                                                EntityArgument.getPlayers(context, "targets"),
+                                                //? if <= 1.21.4 {
+                                                /*ComponentArgument.getComponent(context, "title")
+                                                *///?} else {
+                                                ComponentArgument.getRawComponent(context, "title")
+                                                //?}
+                                        ))
+                                )
+                        )
+                )
+        );
+    }
+
+    private int executeTitle(CommandSourceStack source, Collection<ServerPlayer> targets, Component title) throws CommandSyntaxException {
+        for(ServerPlayer player : targets) {
+            //? if <= 1.21.11 {
+            /*LifeSeriesNetworkHandlerServer.sideTitle(player, ComponentUtils.updateForEntity(source, title, player, 0));
+            *///?} else {
+            LifeSeriesNetworkHandlerServer.sideTitle(player, ComponentUtils.resolve(ResolutionContext.builder().withSource(source).withEntityOverride(player).build(), title));
+            //?}
+        }
+
+        if (targets.size() == 1) {
+            sendCommandFeedback(source, ModifiableText.SIDETITLE_SINGLE.get(targets.iterator().next()));
+        }
+        else {
+            sendCommandFeedback(source, ModifiableText.SIDETITLE_MULTIPLE.get(targets.size()));
+        }
+
+        return targets.size();
+    }
+
+}
