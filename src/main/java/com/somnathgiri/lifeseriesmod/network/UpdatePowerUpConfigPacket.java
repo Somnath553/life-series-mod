@@ -10,24 +10,18 @@ import net.minecraftforge.network.NetworkEvent;
 import java.util.function.Supplier;
 
 public class UpdatePowerUpConfigPacket {
-    private final float crystalMaxDamageHearts;
-    private final boolean crystalTerrainDamage;
-    private final int crystalCooldownSeconds;
+    private final PowerUpConfig.ConfigData data;
 
-    public UpdatePowerUpConfigPacket(float crystalMaxDamageHearts, boolean crystalTerrainDamage, int crystalCooldownSeconds) {
-        this.crystalMaxDamageHearts = crystalMaxDamageHearts;
-        this.crystalTerrainDamage = crystalTerrainDamage;
-        this.crystalCooldownSeconds = crystalCooldownSeconds;
+    public UpdatePowerUpConfigPacket(PowerUpConfig.ConfigData data) {
+        this.data = data;
     }
 
     public static void encode(UpdatePowerUpConfigPacket msg, FriendlyByteBuf buf) {
-        buf.writeFloat(msg.crystalMaxDamageHearts);
-        buf.writeBoolean(msg.crystalTerrainDamage);
-        buf.writeInt(msg.crystalCooldownSeconds);
+        SyncPowerUpConfigPacket.encodeConfig(msg.data, buf);
     }
 
     public static UpdatePowerUpConfigPacket decode(FriendlyByteBuf buf) {
-        return new UpdatePowerUpConfigPacket(buf.readFloat(), buf.readBoolean(), buf.readInt());
+        return new UpdatePowerUpConfigPacket(SyncPowerUpConfigPacket.decodeConfig(buf));
     }
 
     public static void handle(UpdatePowerUpConfigPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
@@ -37,7 +31,6 @@ public class UpdatePowerUpConfigPacket {
             if (player == null) {
                 return;
             }
-            // Require OP on multiplayer dedicated servers; always allow singleplayer host
             boolean isSingleplayerHost = player.server.isSingleplayer() && player.server.isSingleplayerOwner(player.getGameProfile());
             if (!isSingleplayerHost && !player.hasPermissions(2)) {
                 player.displayClientMessage(
@@ -49,7 +42,7 @@ public class UpdatePowerUpConfigPacket {
                 return;
             }
 
-            PowerUpConfig.updateServer(msg.crystalMaxDamageHearts, msg.crystalTerrainDamage, msg.crystalCooldownSeconds);
+            PowerUpConfig.updateServer(msg.data);
             player.displayClientMessage(
                     Component.literal("Power-up settings saved!").withStyle(ChatFormatting.GREEN),
                     true

@@ -14,7 +14,11 @@ import java.util.stream.Collectors;
  * Add new enum entries here to extend the power-up pool.
  */
 public enum PowerUp {
-    CRYSTAL_THROW("crystal_throw", "Crystal Throw", 20 * 15, Items.END_CRYSTAL);
+    CRYSTAL_THROW("crystal_throw", "Crystal Throw", 20 * 15, Items.END_CRYSTAL, false),
+    HEALTH_VISION("health_vision", "Health Vision", 0, Items.ENDER_EYE, true),
+    SWORD_THROW("sword_throw", "Sword Throw", 20 * 10, Items.DIAMOND_SWORD, false),
+    AXE_THROW("axe_throw", "Axe Throw", 20 * 12, Items.DIAMOND_AXE, false),
+    INVISIBILITY("invisibility", "Invisibility", 20 * 15, Items.PHANTOM_MEMBRANE, false);
 
     private static final Random RANDOM = new Random();
 
@@ -22,12 +26,14 @@ public enum PowerUp {
     private final String displayName;
     private final int cooldownTicks;
     private final Item iconItem;
+    private final boolean passive;
 
-    PowerUp(String id, String displayName, int cooldownTicks, Item iconItem) {
+    PowerUp(String id, String displayName, int cooldownTicks, Item iconItem, boolean passive) {
         this.id = id;
         this.displayName = displayName;
         this.cooldownTicks = cooldownTicks;
         this.iconItem = iconItem;
+        this.passive = passive;
     }
 
     public String getId() {
@@ -44,6 +50,10 @@ public enum PowerUp {
 
     public Item getIconItem() {
         return iconItem;
+    }
+
+    public boolean isPassive() {
+        return passive;
     }
 
     @Nullable

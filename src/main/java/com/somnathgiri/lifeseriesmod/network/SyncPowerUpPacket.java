@@ -11,12 +11,14 @@ public class SyncPowerUpPacket {
     private final int cooldownTicks;
     private final int maxCooldownTicks;
     private final boolean holdingCrystal;
+    private final int invisTicks;
 
-    public SyncPowerUpPacket(String powerUpId, int cooldownTicks, int maxCooldownTicks, boolean holdingCrystal) {
+    public SyncPowerUpPacket(String powerUpId, int cooldownTicks, int maxCooldownTicks, boolean holdingCrystal, int invisTicks) {
         this.powerUpId = powerUpId != null ? powerUpId : "";
         this.cooldownTicks = cooldownTicks;
         this.maxCooldownTicks = maxCooldownTicks;
         this.holdingCrystal = holdingCrystal;
+        this.invisTicks = invisTicks;
     }
 
     public static void encode(SyncPowerUpPacket msg, FriendlyByteBuf buf) {
@@ -24,14 +26,17 @@ public class SyncPowerUpPacket {
         buf.writeInt(msg.cooldownTicks);
         buf.writeInt(msg.maxCooldownTicks);
         buf.writeBoolean(msg.holdingCrystal);
+        buf.writeInt(msg.invisTicks);
     }
 
     public static SyncPowerUpPacket decode(FriendlyByteBuf buf) {
-        String id = buf.readUtf();
-        int cooldown = buf.readInt();
-        int maxCooldown = buf.readInt();
-        boolean holding = buf.readBoolean();
-        return new SyncPowerUpPacket(id, cooldown, maxCooldown, holding);
+        return new SyncPowerUpPacket(
+                buf.readUtf(),
+                buf.readInt(),
+                buf.readInt(),
+                buf.readBoolean(),
+                buf.readInt()
+        );
     }
 
     public static void handle(SyncPowerUpPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
@@ -40,7 +45,8 @@ public class SyncPowerUpPacket {
                 msg.powerUpId,
                 msg.cooldownTicks,
                 msg.maxCooldownTicks,
-                msg.holdingCrystal
+                msg.holdingCrystal,
+                msg.invisTicks
         ));
         ctx.setPacketHandled(true);
     }

@@ -1,8 +1,10 @@
 package com.somnathgiri.lifeseriesmod.network;
 
 import com.somnathgiri.lifeseriesmod.powerup.CrystalThrowHandler;
+import com.somnathgiri.lifeseriesmod.powerup.InvisibilityHandler;
 import com.somnathgiri.lifeseriesmod.powerup.PlayerPowerUpData;
 import com.somnathgiri.lifeseriesmod.powerup.PowerUp;
+import com.somnathgiri.lifeseriesmod.powerup.WeaponThrowHandler;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.network.NetworkEvent;
@@ -47,6 +49,24 @@ public class UsePowerUpPacket {
                     } else {
                         CrystalThrowHandler.handleSummon(player);
                     }
+                }
+                case SWORD_THROW -> {
+                    if (msg.action == Action.SUMMON) {
+                        WeaponThrowHandler.handleThrow(player, false);
+                    }
+                }
+                case AXE_THROW -> {
+                    if (msg.action == Action.SUMMON) {
+                        WeaponThrowHandler.handleThrow(player, true);
+                    }
+                }
+                case INVISIBILITY -> {
+                    if (msg.action == Action.SUMMON) {
+                        InvisibilityHandler.handleActivate(player);
+                    }
+                }
+                case HEALTH_VISION -> {
+                    // Always-on passive power-up
                 }
             }
         });

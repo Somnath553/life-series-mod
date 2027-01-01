@@ -1,7 +1,12 @@
 {
   "key.categories.life_series_mod": "Life Series Power-Ups",
-  "key.life_series_mod.use_powerup": "Summon Power-Up",
+  "key.life_series_mod.use_powerup": "Use / Summon Power-Up",
   "key.life_series_mod.open_config": "Open Power-Ups Config",
   "powerup.life_series_mod.crystal_throw": "Crystal Throw",
-  "entity.life_series_mod.thrown_crystal": "Thrown End Crystal"
+  "powerup.life_series_mod.health_vision": "Health Vision",
+  "powerup.life_series_mod.sword_throw": "Sword Throw",
+  "powerup.life_series_mod.axe_throw": "Axe Throw",
+  "powerup.life_series_mod.invisibility": "Invisibility",
+  "entity.life_series_mod.thrown_crystal": "Thrown End Crystal",
+  "entity.life_series_mod.thrown_weapon": "Thrown Weapon"
 }
